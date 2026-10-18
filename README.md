@@ -1,0 +1,88 @@
+# pcideck — complex PCI case → teaching PowerPoint
+
+You drop the day's cath-lab exports (AVI/MP4 cines, JPEG stills) and a short
+`case.yaml` with your learning points into a folder. One command turns that
+into a 16:9 dark-theme `.pptx` with:
+
+- **embedded cine loops** (H.264 MP4, auto-play and loop when the slide opens)
+- the **peak-opacification frame** picked automatically as each cine's poster/still
+- optional extra **key-frame strips** at timestamps you choose
+- a **narrative**: title, case summary, one slide per clip (title, bullets,
+  speaker notes), expanded learning points and a short quiz
+- **burned-in identifiers boxed out** and file metadata stripped
+
+## Install (once)
+
+```bash
+# ffmpeg: macOS `brew install ffmpeg` · Windows `winget install ffmpeg` · Linux `apt install ffmpeg`
+pip install -r requirements.txt
+export ANTHROPIC_API_KEY=sk-ant-...      # optional; without it you get the template narrative
+```
+
+## Daily workflow
+
+```bash
+python -m pcideck new inbox/2026-10-18_RCA_CTO   # creates case.yaml + media/
+#   copy the cines/stills into inbox/2026-10-18_RCA_CTO/media/
+#   fill in case.yaml: learning points, a caption per clip, redaction boxes
+python -m pcideck daily inbox/                   # builds every case that has no deck yet
+```
+
+Each case folder then contains `<folder>.pptx`, plus `build/narrative.json`
+(the text that went into the slides) and `build/media/` (the processed cines and frames).
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `python -m pcideck build <case>` | build one case (`-o file.pptx` to choose the output) |
+| `--no-ai` | template narrative only; **no data leaves your machine** |
+| `--no-autoplay` | cines play on click instead of auto-looping |
+| `daily --force` | rebuild decks that already exist |
+
+To try it without patient data: `python tools/make_demo_media.py && python -m pcideck build cases/example_case`.
+
+## case.yaml
+
+See `cases/example_case/case.yaml` (fully commented). The essentials:
+
+- `learning_points:` your 2–5 teaching points. These drive the deck.
+- `clips:` sets the order, plus `phase`, `caption`, and optional `start`/`end` trim,
+  `stills: [sec, ...]`, `key_frame: sec`, `skip: true` per file.
+  Files you don't list are added in filename order.
+- `redact:` black boxes as `[x, y, w, h]` fractions of the frame. Calibrate
+  once per X-ray system: open one export and measure where the demographics sit.
+- `inverted_display: true` if your lab exports white-vessel cines (this flips
+  the key-frame detector).
+
+## How the key frame is chosen
+
+Iodinated contrast attenuates X-rays, so opacified vessels darken the image.
+For each cine the tool measures how much the central field darkens compared
+with the first ~10% of frames (pre-injection), and adds a small bonus for
+texture so a global exposure change doesn't win. The frame with the highest
+score is used. Panning runs and runs with no baseline frames before injection
+can fool it. In those cases set `key_frame:` by hand.
+
+## What the AI narrative does and doesn't do
+
+When `ANTHROPIC_API_KEY` is set, the de-identified key frames (downscaled),
+your captions, notes and learning points are sent to Claude, which returns a
+structured narrative. It is told your notes are the ground truth: it must not
+invent lesion data, equipment, doses or outcomes, and anything it infers from
+an image goes into `reviewer_flags`, which are printed as `REVIEW:` lines.
+**Read every deck before presenting it.** Reading an angiogram from one frame
+is not reliable, so the captions you write carry the clinical accuracy.
+
+If the API call fails for any reason the deck is still built from the template.
+
+## Information governance
+
+- Redaction boxes cover burned-in text only. They do **not** de-identify
+  anatomy, dates in filenames, or identifiers in DICOM headers. Export to
+  AVI/MP4/JPEG (not DICOM), name the files neutrally, and check the first frame
+  of every deck.
+- Sending images to any external API (including Anthropic's) is data
+  processing that your trust's IG/Caldicott process may need to approve, even
+  when the images are de-identified. Until it is approved, use `--no-ai`.
+- `.gitignore` keeps `media/`, `build/` and decks out of git. Don't override it.

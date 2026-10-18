@@ -1,0 +1,8 @@
+# Never commit patient media or generated decks
+cases/*/media/
+cases/*/build/
+cases/*/*.pptx
+inbox/
+__pycache__/
+*.pyc
+.env

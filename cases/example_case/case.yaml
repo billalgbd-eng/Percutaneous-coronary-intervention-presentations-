@@ -1,0 +1,57 @@
+# One folder per case:  cases/<date>_<short-name>/case.yaml  +  media/
+# Only de-identified information belongs here. No names, DOB, NHS/MRN numbers.
+
+title: "Retrograde CTO PCI of the RCA"
+subtitle: "When antegrade wire escalation fails"
+presenter: "Dr B. — Interventional Cardiology"
+date: 2026-10-18
+
+# Free text. Write it as you would dictate it — Claude will not invent anything
+# that isn't here, and the template narrative uses these lines verbatim.
+presentation: "68-year-old man, CCS III angina despite maximal tolerated therapy; inferior ischaemia on stress perfusion."
+anatomy: "Proximal RCA CTO, blunt stump, ~25 mm length, J-CTO 3. Well-developed septal collaterals from LAD (CC2)."
+strategy: "Dual injection. Antegrade wire escalation first, early switch to retrograde via septal collaterals."
+equipment: "8F EBU 3.5 (LAD), 8F AL1 (RCA); Fielder XT, Gaia 2nd, Sion; Corsair Pro; reverse CART with 3.0 NC balloon; RG3 externalisation."
+procedure_notes: "Antegrade Gaia 2nd entered subintimal space at mid-RCA. Retrograde Sion crossed septal S1 to distal RCA. Reverse CART at mid-RCA, retrograde wire into antegrade guide, externalised. IVUS-guided 3 DES."
+outcome: "TIMI 3 flow, no perforation, contrast 220 ml. Discharged next day."
+
+learning_points:
+  - "Dual injection is mandatory to define the distal cap and collateral anatomy."
+  - "Switch strategy early: set a time/contrast threshold for antegrade attempts."
+  - "Reverse CART: size the antegrade balloon to the vessel on IVUS, not the angiogram."
+
+# Optional per-file settings, in the order you want them shown.
+# Files in media/ that aren't listed are appended in filename order.
+clips:
+  - file: 01_dual_injection.avi
+    phase: Baseline
+    caption: "Dual injection: proximal RCA CTO with septal collaterals from LAD"
+  - file: 02_antegrade_wire.avi
+    phase: Antegrade
+    caption: "Gaia 2nd tracks subintimally at mid-RCA"
+    # start: 1.0        # trim (seconds)
+    # end: 6.5
+  - file: 03_retrograde_septal.avi
+    phase: Retrograde
+    caption: "Sion surfs the septal collateral to the distal RCA"
+    stills: [2.0, 4.5]  # extra still frames (seconds) -> a frame-strip slide
+  - file: 04_ivus.jpg
+    phase: Imaging
+    caption: "IVUS: MLA and vessel sizing for reverse CART balloon"
+  - file: 05_final.avi
+    phase: Result
+    caption: "Final: TIMI 3, no perforation"
+    # key_frame: 3.2    # override automatic peak-opacification frame
+
+# De-identification: black boxes burned into every cine and still.
+# [x, y, width, height] as fractions of the frame (0-1). Typical burned-in
+# demographics sit in the top corners. Check one frame from YOUR lab's export
+# and adjust — every vendor/system lays the overlay out differently.
+redact:
+  - [0.0, 0.0, 0.35, 0.09]   # top-left: name / ID
+  - [0.65, 0.0, 0.35, 0.09]  # top-right: date / hospital
+media_already_anonymised: false
+
+inverted_display: false   # true if your lab exports white-vessel (inverted) cines
+max_video_height: 1024
+footer: "For educational use · de-identified"
