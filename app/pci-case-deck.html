@@ -232,7 +232,7 @@ const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade 
   tags:'CTO, RCA, retrograde, reverse CART',
   points:'Dual injection is mandatory to define the distal cap and collaterals.\nSet a time/contrast threshold for antegrade attempts and switch early.\nIn reverse CART, size the antegrade balloon on IVUS, not the angiogram.'};
 
-let kase = {}, clips = [], story = null, step = 'case', seq = 0, assign = {}, unplaced = [], moved = false, ivmap = {ref: null, pts: {}}, placing = null, pending = null;
+let kase = {}, clips = [], story = null, step = 'case', seq = 0, assign = {}, unplaced = [], left = [], moved = false, ivmap = {ref: null, pts: {}}, placing = null, pending = null;
 let boxes = [];
 const CORNERS = [{x:0,y:0,w:.36,h:.08},{x:.64,y:0,w:.36,h:.08}];
 const store = { get(k){ try { return JSON.parse(localStorage.getItem('pcideck:'+k)); } catch { return null; } },
@@ -408,12 +408,10 @@ function addSamples() {
 
 /* ---------- clips UI ---------- */
 function fmt(c) { return c.kind === 'video' ? `${c.w}×${c.h} · ${Math.round(c.fps)} fps · ${(c.n / c.fps).toFixed(1)} s` : `${c.w}×${c.h}`; }
-function orderCheck() {        // Baseline → Wiring → Lesion prep → Stenting → Final; IVUS may sit anywhere
-  const rank = {pre: 0, wire: 1, prep: 2, stent: 3, final: 4}, seen = []; let msg = '';
-  for (const c of usable()) { const k = phaseKey(c); if (!(k in rank)) continue;
-    const later = seen.find(s => rank[s.k] > rank[k]); if (later && !msg) msg = `Order check: ${c.phase} (${c.name}) comes after ${later.c.phase} (${later.c.name}). Drag to fix if that's wrong.`;
-    seen.push({k, c}); }
-  const el = $('#ordercheck'); el.className = msg ? 'status bad' : 'status'; el.textContent = msg;
+function orderCheck() {        // multi-vessel cases cycle through phases; only flag a Final run sorted ahead of every Baseline run
+  const ks = usable().map(phaseKey), f = ks.indexOf('final'), bl = ks.indexOf('pre');
+  const el = $('#ordercheck'); el.className = 'status';
+  el.textContent = f >= 0 && bl > f ? 'Order check: a Final run comes before the first Baseline run. If the sort is wrong, try another order or drag to fix.' : '';
 }
 function renderClips() {
   orderCheck();
@@ -507,15 +505,40 @@ $('#noboxes').onclick = () => { boxes = []; boxesChanged(); };
 
 /* ---------- ordering and report-to-clip matching (all local, rule-based) ---------- */
 const PHASES = [['pre','Baseline'],['wire','Wiring'],['prep','Lesion prep'],['stent','Stenting'],['ivus','IVUS'],['final','Final']];
-const CUES = {
-  pre: /\b(baseline|diagnostic|initial|dual injection|angiogra\w*|showed? an? |stenos\w*|occlu\w*|cto|lesion|calcif\w*|tortu\w*|thromb\w*|culprit|j-cto|medina|syntax)/i,
-  wire: /\b(wires?|wiring|gaia|fielder|sion|pilot|confianza|runthrough|hornet|microcatheter|corsair|finecross|turnpike|caravel|crossed?|crossing|knuckle|retrograde|antegrade|collateral\w*|cart|externali\w*|rg3|guide ?extension|guideliner|telescope)/i,
-  prep: /\b(balloon\w*|pre-?dilat\w*|nc |non-?compliant|cutting|scoring|wolverine|lithotripsy|ivl|shockwave|rota\w*|orbital|atherectomy|laser)/i,
-  stent: /\b(stent\w*|des|deploy\w*|implant\w*|post-?dilat\w*|kissing|pot|crush|culotte|t-?stent|tap|provisional|overlap\w*)/i,
-  ivus: /\b(ivus|oct|intravascular|imaging|mla|msa|expansion|apposition|calcium arc|plaque burden|eem|lumen area|mm2|mm²)/i,
-  final: /\b(final\w*|result|timi ?\d|post-?pci|no (residual|dissection|perforation)|good flow|complication\w*|perforation|tamponade|no-?reflow)/i};
-const phaseKey = c => (PHASES.find(([, l]) => l === c.phase) || [])[0] || Object.keys(CUES).find(k => CUES[k].test(c.phase || '')) || '';
-const sentences = s => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(x => x.trim()).filter(x => x.length > 3);   // 3.0 mm stays whole
+// Strong cues are specific to a phase; weak ones (NC balloon, angiogram) turn up everywhere and only tip a tie.
+const STRONG = {
+  pre: /\b(baseline|diagnostic|initial|dual injection|stenos\w*|occlu\w*|cto|ulcerat\w*|true bifurcation|bifurcation lesion|calcif\w*|tortu\w*|thromb\w*|culprit|j-cto|medina|syntax|collaterals?)\b/gi,
+  wire: /\b(wires?|re-?wired?|wiring|gaia|fielder|sion|pilot|confianza|runthrough|hornet|microcatheters?|corsair|finecross|turnpike|caravel|crossed|cross|crossing|knuckle|retrograde|antegrade|cart|externali[sz]\w*|rg3|guide ?extension|guideliner)\b/gi,
+  prep: /\b(pre-?dilat\w*|cutting|scoring|wolverine|lithotripsy|ivl|shockwave|rota\w*|orbital|atherectomy|laser|vessel prep\w*|lesion prep\w*)\b/gi,
+  stent: /\b(stent(?!\s+area)s?|stenting|stented|des|deb|dcb|drug[- ](?:eluting|coated) balloon|deploy\w*|implant\w*|post-?dilat\w*|kissing|pot|jail\w*|crush|culotte|t-?stent|tap|provisional|plaque shift|carina shift|xience|synergy|onyx|resolute|orsiro|ultimaster|promus|selution|sequent)\b/gi,
+  ivus: /\b(ivus|oct|intravascular|mla|msa|minimal (?:lumen|stent) area|expansion|apposition|calcium arc|plaque burden|eem|lumen area|vessel size|lcbi|mm2)\b/gi,
+  final: /\b(final\w*|timi ?\d|post-?pci|no (?:residual|dissection|perforation)|good flow|perforation|tamponade|no-?reflow)\b/gi};
+const WEAK = {prep: /\b(balloons?|nc|non-?compliant)\b/gi, pre: /\b(angiogra\w*|lesion|plaque)\b/gi};
+const PHASEWORD = {pre: /baseline|diagnos|^pre\b/i, wire: /wir|cross/i, prep: /prep|cutting|ivl|rota|lithotr/i, stent: /stent|deb|dcb|pot|kiss/i, ivus: /ivus|oct|imaging/i, final: /final|result/i};
+const phaseKey = c => (PHASES.find(([, l]) => l === c.phase) || [])[0] || Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(c.phase || '')) || '';
+const VESSELS = [[/\b(lms|lmca|lm|left main)\b/gi, 'LM'], [/\b(lad|left anterior descending)\b/gi, 'LAD'], [/\b(lcx|cx|circumflex|circ)\b/gi, 'LCX'],
+  [/\b(om\d?|obtuse marginal)\b/gi, 'OM'], [/\b(rca|right coronary)\b/gi, 'RCA'], [/\b(d\d|diagonal)\b/gi, 'D'], [/\b(pda|plv)\b/gi, 'PDA'], [/\b(ramus)\b/gi, 'RI'], [/\b(lima|rima|svg|graft)\b/gi, 'GRAFT']];
+const vessels = s => new Set(VESSELS.filter(([re]) => (re.lastIndex = 0, re.test(s))).map(([, v]) => v));
+const count = (re, s) => (String(s).match(re) || []).length;
+// Possible identifiers: dates, long numbers, titles before a name, runs of capitalised words
+const idRisk = s => /\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{6,}\b|\b(mr|mrs|ms|miss|bin|binti)\.? [A-Z]|\b[A-Z]{3,}(?: [A-Z]{3,}){2,}\b/.test(s);
+const splitSentences = s => s.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(x => x.trim()).filter(x => x.length > 3);   // 3.0 mm stays whole
+function parseReport(text) {     // lines → sentences, with the section heading each came from
+  const items = [], skipped = []; let head = null, skip = false;
+  const SKIPHEAD = /conclusion|summary|recommendation|plan|medication|discharge|impression|follow[- ]?up/i;
+  const headPhase = l => /baseline|diagnostic|angiograph/i.test(l) ? 'pre' : /ivus|imaging/i.test(l) ? 'ivus' : /final|result/i.test(l) ? 'final' : null;
+  for (let line of String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    const digits = count(/[\d-]/g, line) / line.length;
+    if (/---|^page \d+|catheteri[sz]ation report/i.test(line) || (digits > .35 && !/[a-z]{4}/.test(line))) continue;      // table rows, page furniture, report header
+    const heading = line.length < 70 && !/[.;]$/.test(line) && (/:$/.test(line) || (/^[A-Z][A-Z\s&/]+$/.test(line) && /[A-Z]{5,}/.test(line)) || (/\b(findings|procedure|conclusions?|recommendations?|summary|indications?|history|impression|plan|medications?|complications?)\b/i.test(line) && line.split(' ').length <= 6));
+    if (heading) { head = headPhase(line); skip = SKIPHEAD.test(line); continue; }
+    let forced = head; const m = line.match(/^(baseline|diagnostic|wiring|crossing|lesion prep(?:aration)?|vessel prep(?:aration)?|stenting|stent|ivus|oct|imaging|final|result)\s*[:\-–]\s*(.+)$/i);
+    if (m) { forced = Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(m[1])) || head; line = m[2]; }
+    for (const s of splitSentences(line)) (skip && !m ? skipped : items).push({text: s, head: forced});
+  }
+  return {items, skipped};
+}
+const sentences = s => parseReport(s).items.map(x => x.text);
 function sortClips() {
   const by = $('#sortby').value, nat = (a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'});
   if (by === 'name') clips.sort(nat);
@@ -524,30 +547,41 @@ function sortClips() {
   automatch(); renderClips(); renderDeck();
 }
 $('#sortby').onchange = sortClips;
-function match() {            // monotonic alignment: report order follows clip order, cues pick the clip
-  const ss = sentences(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = [];
-  if (!ss.length || !cs.length) return 'none';
-  const tagged = cs.some(phaseKey);
-  if (!tagged) { ss.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / ss.length))].id].push(s)); return 'even'; }
-  const words = c => new Set(String(c.caption).toLowerCase().match(/[a-z0-9]{4,}/g) || []);
-  const hits = (re, s) => (s.match(new RegExp(re.source, 'gi')) || []).length;   // how strongly a sentence speaks to a phase
-  const score = (s, c) => { const k = phaseKey(c); let v = k ? Math.min(3, hits(CUES[k], s)) * 2 : 0;
-    const w = words(c); (s.toLowerCase().match(/[a-z0-9]{4,}/g) || []).forEach(x => { if (w.has(x)) v += .5; }); return v; };
-  const m = ss.length, n = cs.length, S = ss.map(s => cs.map(c => score(s, c)));
+const STACK = .75, STOP = new Set('and the with was were for from into then via using used this that which both also after'.split(' '));
+const ABBR = {msa: 'minimal stent area', mla: 'minimal lumen area', deb: 'drug-eluting balloon', dcb: 'drug-coated balloon', pot: 'proximal optimisation post-dilation',
+  kbi: 'kissing balloon', nc: 'non-compliant', cto: 'chronic total occlusion', des: 'drug-eluting stent', ivl: 'intravascular lithotripsy'};
+const expand = t => String(t || '').replace(/\b[A-Za-z]{2,3}\b/g, w => ABBR[w.toLowerCase()] ? `${w} ${ABBR[w.toLowerCase()]}` : w);
+const wordsOf = t => (String(t || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => !STOP.has(w) && !vessels(w).size);   // vessels score separately
+function match() {            // monotonic alignment: report order follows clip order; headings, cues and vessels pick the clip
+  const {items, skipped} = parseReport(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = []; left = skipped.map(x => x.text);
+  if (!items.length || !cs.length) return 'none';
+  if (!cs.some(phaseKey)) { items.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / items.length))].id].push(s.text)); return 'even'; }
+  const cv = cs.map(c => vessels(`${c.caption} ${c.phase}`)), words = cs.map(c => new Set(wordsOf(expand(c.caption))));
+  const score = (it, i) => { const k = phaseKey(cs[i]); if (!k) return 0;
+    let v = Math.min(8, 2 * count(STRONG[k], it.text) + .5 * count(WEAK[k] || /$^/g, it.text)) + (it.head === k ? 6 : 0);
+    const sv = vessels(it.text), shared = [...sv].filter(x => cv[i].has(x)).length;
+    if (shared) v += 1.5 * shared; else if (sv.size && cv[i].size) v -= 1;          // an LAD line shouldn't land on an LCx run
+    new Set(wordsOf(it.text)).forEach(x => { if (words[i].has(x)) v += 1.5; });   // your caption words are the most specific signal
+    return v; };
+  const m = items.length, n = cs.length, S = items.map(it => cs.map((_, i) => score(it, i)));
   const D = Array.from({length: m + 1}, () => new Array(n).fill(-1e9)), B = Array.from({length: m + 1}, () => new Array(n).fill(0));
   D[0].fill(0);
-  for (let j = 1; j <= m; j++) { let best = -1e9, arg = 0;
-    for (let i = 0; i < n; i++) { if (D[j - 1][i] > best) { best = D[j - 1][i]; arg = i; } D[j][i] = best + S[j - 1][i]; B[j][i] = arg; } }
+  for (let j = 1; j <= m; j++) { let best = -1e9, arg = 0;             // best over strictly earlier clips; staying on the same clip costs a little,
+    for (let i = 0; i < n; i++) { const s = Math.max(0, S[j - 1][i]);   // so a run of same-tag clips shares the sentences instead of piling them on the first
+      const stay = D[j - 1][i] - (s > 0 && j > 1 && S[j - 2][i] > 0 ? STACK : 0);
+      if (stay >= best) { D[j][i] = stay + s; B[j][i] = i; } else { D[j][i] = best + s; B[j][i] = arg; }
+      if (D[j - 1][i] > best) { best = D[j - 1][i]; arg = i; } } }
   let i = D[m].indexOf(Math.max(...D[m]));
-  for (let j = m; j >= 1; j--) { if (S[j - 1][i] > 0) assign[cs[i].id].unshift(ss[j - 1]); else unplaced.unshift(ss[j - 1]); i = B[j][i]; }
+  for (let j = m; j >= 1; j--) { if (S[j - 1][i] > 0) assign[cs[i].id].unshift(items[j - 1].text); else unplaced.unshift(items[j - 1].text); i = B[j][i]; }
   return 'cues';
 }
 const automatch = () => { if (!moved) { match(); if (step === 'story') renderBoard(); } };
 function renderBoard() {
   const cs = usable();
   if (!sentences(kase.report).length) { $('#board').innerHTML = '<p class="note">Paste the procedure report on the Case step to build the storyboard. Until then each slide uses its clip caption.</p>'; return; }
-  const sent = (s, where, k, i) => `<div class="sent"><p>${esc(s)}</p>${where === 'u' ? `<button data-mv="in" data-k="${k}" title="Put on first clip">→</button>` : `<button data-mv="up" data-c="${i}" data-k="${k}" ${i ? '' : 'disabled'} aria-label="Move to previous clip">↑</button><button data-mv="down" data-c="${i}" data-k="${k}" ${i < cs.length - 1 ? '' : 'disabled'} aria-label="Move to next clip">↓</button>`}<button data-mv="x" data-w="${where}" data-c="${i}" data-k="${k}" aria-label="Leave out">✕</button></div>`;
+  const sent = (s, where, k, i) => `<div class="sent"><p>${idRisk(s) ? '<span class="tag err">Check: date, number or name?</span> ' : ''}${esc(s)}</p>${where === 'u' ? `<button data-mv="in" data-k="${k}" title="Put on first clip">→</button>` : `<button data-mv="up" data-c="${i}" data-k="${k}" ${i ? '' : 'disabled'} aria-label="Move to previous clip">↑</button><button data-mv="down" data-c="${i}" data-k="${k}" ${i < cs.length - 1 ? '' : 'disabled'} aria-label="Move to next clip">↓</button>`}<button data-mv="x" data-w="${where}" data-c="${i}" data-k="${k}" aria-label="Leave out">✕</button></div>`;
   $('#board').innerHTML = (unplaced.length ? `<div class="sb unplaced"><div><h4>Not placed <span>· no clip with a matching tag</span></h4>${unplaced.map((s, k) => sent(s, 'u', k, -1)).join('')}</div></div>` : '') +
+    (left.length ? `<details class="sb unplaced" style="display:block"><summary style="font-size:13.5px">Left out: ${left.length} line${left.length > 1 ? 's' : ''} from Conclusions / Recommendations</summary>${left.map(s => `<p class="note">${idRisk(s) ? '<span class="tag err">Check</span> ' : ''}${esc(s)}</p>`).join('')}</details>` : '') +
     cs.map((c, i) => `<div class="sb"><img alt="" src="${c.thumb || ''}"><div><h4>${i + 1}. ${esc(c.phase || 'Untagged')} <span>· ${esc(c.caption || c.label)}</span></h4>${(assign[c.id] || []).map((s, k) => sent(s, 'c', k, i)).join('') || '<p class="note" style="margin:4px 0 0">No report sentences: the slide uses the caption.</p>'}</div></div>`).join('');
 }
 $('#board').addEventListener('click', e => {

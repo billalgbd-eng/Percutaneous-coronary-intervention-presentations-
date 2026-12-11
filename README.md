@@ -18,8 +18,14 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
 3. **Clips**: drop the whole case at once. Clips sort by filename (series number), file time
    or drop order; drag to fix. Tap a phase tag (Baseline, Wiring, Lesion prep, Stenting, IVUS,
    Final) on each clip.
-4. **Story**: the report is split into sentences and matched to clips by phase cues and
-   order. Sentences that fit no tagged clip are shown as "Not placed". Move any with ↑ ↓.
+4. **Story**: the report is split into sentences and matched to clips in order, using
+   section headings ("Baseline … findings", "IVUS", "Final"), phase words, vessels (LAD, LCx,
+   OM, RCA …) and the words in your clip captions. A 3–5 word caption per clip ("Xience LCx and
+   POT", "Kissing balloon", "Final MSA") is the single best way to get every sentence on the right
+   slide. Conclusions, Recommendations, medication and discharge sections, table rows, page
+   footers and the report header are left out automatically (listed under "Left out").
+   Sentences with a date, a long number or a possible name are flagged "Check". Sentences that
+   fit no tagged clip are shown as "Not placed". Move any with ↑ ↓.
 5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
    Place and click where each frame sits; the deck gets one co-registration slide with arrows
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
