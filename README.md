@@ -20,7 +20,14 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    Final) on each clip.
 4. **Story**: the report is split into sentences and matched to clips by phase cues and
    order. Sentences that fit no tagged clip are shown as "Not placed". Move any with ↑ ↓.
-5. **Export**: the deck is saved to your downloads folder.
+5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
+   Place and click where each frame sits; the deck gets one co-registration slide with arrows
+   and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
+6. **Export**: the deck is saved to your downloads folder.
+
+**Case files** (`.pcicase.json`, Case step) keep the text, tags, order, captions, storyboard and
+IVUS map, never images. Open one and drop the same files back in to rebuild or re-style a deck.
+Tags are also written into the PowerPoint's Subject field, so Windows search finds decks by tag.
 
 **Why it is safe to use with patient media:** every library is inlined and the page carries a
 Content-Security-Policy with `connect-src 'none'` and no external sources, so the browser
