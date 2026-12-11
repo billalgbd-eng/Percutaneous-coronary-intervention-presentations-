@@ -1,0 +1,658 @@
+<title>PCI case deck</title>
+<meta name="claude:search" content="A private tool that turns a complex coronary intervention case into a teaching PowerPoint. You type the case and learning points, drop in cine loops (AVI or MP4) and still images, black out burned-in text, and download a dark 16:9 deck with looping cines, speaker notes and a quiz. Dark, compact layout with a live slide preview, like a case-presentation builder.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, quiet and dense, read in a dimmed control room
+   IDEA a Linear-style issue view where the "issue" is tonight's case and the output is the deck
+   PICTURE the deck itself, live: dark 16:9 slide previews that update as you type and pick frames
+   COLOUR near-black ground, soft grey ink, one arterial red accent; light theme is the same on paper white
+   TYPE Inter throughout, weight carries hierarchy
+   LAYOUT laptop: steps panel left, live deck right; phone: header, deck carousel, then the active step */
+:root{color-scheme:light dark;--bg:light-dark(#f7f7f8,#0d0e10);--panel:light-dark(#ffffff,#15161a);--line:light-dark(#e3e4e8,#26272d);--ink:light-dark(#16171b,#e8e9ec);--mute:light-dark(#6b6e78,#8b8f99);--field:light-dark(#fbfbfc,#1b1c21);--red:#e5484d;--redsoft:light-dark(#fde8e8,#3a1517);--ok:light-dark(#1f8a4c,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(3vw,16px,env(safe-area-inset-right,0px)) 10px max(3vw,16px,env(safe-area-inset-left,0px));display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em;display:flex;gap:8px;align-items:center}
+header h1 i{width:10px;height:10px;border-radius:3px;background:var(--red);display:inline-block}
+nav{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px}
+nav button{border:0;background:none;padding:6px 12px;border-radius:6px;cursor:pointer;color:var(--mute);font-weight:500;font-size:14px}
+nav button[aria-current=true]{background:var(--field);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+nav b{font-weight:500;color:var(--mute);margin-left:6px;font-size:12px}
+.grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:7px 12px;cursor:pointer;font-weight:500;font-size:14px;min-height:36px}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:3px 8px;min-height:28px;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:0;min-height:calc(100% - 58px)}
+#panel{border-right:1px solid var(--line);padding:20px max(2.5vw,16px,env(safe-area-inset-left,0px)) 40px}
+#deck{padding:20px max(2.5vw,16px,env(safe-area-inset-right,0px)) 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-content:start}
+.deckhead{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font-size:13px}
+.deckhead strong{color:var(--ink);font-size:15px;font-weight:600}
+h2{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+.lede{color:var(--mute);margin:0 0 18px;font-size:14px}
+label{display:block;font-size:13px;font-weight:500;color:var(--mute);margin:14px 0 5px}
+input[type=text],input[type=date],textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:16px}
+textarea{min-height:64px;resize:vertical;line-height:1.45}
+input:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--red) 55%,transparent);outline-offset:-1px;border-color:transparent}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mute);cursor:pointer;background:var(--field)}
+.drop.over{border-color:var(--red);color:var(--ink)}
+.drop strong{color:var(--ink);font-weight:600}
+.clip{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-top:10px}
+.clip.dragging{opacity:.4}
+.clip canvas{width:132px;aspect-ratio:1;background:#000;border-radius:6px;display:block;cursor:pointer}
+.clip .meta{font-size:12px;color:var(--mute);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.clip .name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.clip input[type=text]{font-size:15px;padding:6px 8px;margin-top:6px}
+.clip .tools{display:flex;gap:4px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
+.handle{cursor:grab;color:var(--mute);font-size:16px;padding:0 4px;user-select:none}
+.scrub{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--mute);white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--red);height:28px}
+.tag{font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--field);border:1px solid var(--line)}
+.tag.err{background:var(--redsoft);border-color:var(--red);color:var(--red)}
+.redact{position:relative;margin-top:8px;border-radius:8px;overflow:hidden;background:#000;touch-action:none;cursor:crosshair;max-width:340px}
+.redact canvas{display:block;width:100%}
+.box{position:absolute;background:rgba(0,0,0,.82);outline:1.5px solid var(--red)}
+.box button{position:absolute;right:-1px;top:-1px;width:22px;height:22px;border:0;background:var(--red);color:#fff;cursor:pointer;font-size:13px;line-height:1;padding:0}
+details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:14px;background:var(--panel)}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+.sl{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;background:var(--panel)}
+.sl h3{margin:0;font-size:13px;color:var(--mute);font-weight:500}
+.status{margin-top:12px;font-size:13px;color:var(--mute);min-height:20px}
+.status.bad{color:var(--red)}
+.log{font-size:13px;margin:12px 0 0;padding:0;list-style:none}
+.log li{padding:3px 0;color:var(--mute)}.log li.done{color:var(--ok)}
+.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin-top:10px}
+.check input{width:18px;height:18px;accent-color:var(--red)}
+/* slide previews: always the deck's own dark look */
+.slide{aspect-ratio:16/9;background:#0b0f14;color:#f2f4f7;border-radius:6px;position:relative;overflow:hidden;container-type:inline-size;box-shadow:0 0 0 1px var(--line);font-family:Inter,system-ui,sans-serif}
+.slide::before{content:"";position:absolute;left:0;top:0;bottom:0;width:.9cqw;background:var(--red)}
+.slide .t{position:absolute;left:3.4cqw;top:3cqw;right:16cqw;font-size:4.2cqw;font-weight:700;line-height:1.1;letter-spacing:-.01em}
+.slide .tag2{position:absolute;right:3.4cqw;top:3.6cqw;font-size:1.7cqw;color:#9aa4b2;text-transform:uppercase}
+.slide .n{position:absolute;right:3cqw;bottom:2cqw;font-size:1.5cqw;color:#9aa4b2}
+.slide .ft{position:absolute;left:3.4cqw;bottom:2cqw;font-size:1.5cqw;color:#9aa4b2}
+.slide .img{position:absolute;left:3.4cqw;top:12.5cqw;height:40cqw;aspect-ratio:1;background:#000 center/contain no-repeat}
+.slide .bl{position:absolute;top:13.5cqw;right:3cqw;font-size:2.3cqw;line-height:1.3}
+.slide .bl p{margin:0 0 1.2cqw;padding-left:2.2cqw;position:relative}
+.slide .bl p::before{content:"";position:absolute;left:0;top:.8cqw;width:1cqw;height:1cqw;background:var(--red)}
+.slide.title .t{top:24cqw;font-size:5.6cqw;right:6cqw}
+.slide.title .sub{position:absolute;left:3.4cqw;top:39cqw;font-size:2.8cqw;color:#9aa4b2}
+.slide.title .meta2{position:absolute;left:3.4cqw;top:46cqw;font-size:2cqw;color:#3a8dde}
+.slide.title .bar{position:absolute;left:3.4cqw;top:21.5cqw;width:9cqw;height:.7cqw;background:var(--red)}
+.slide .play{position:absolute;left:4.4cqw;top:13.5cqw;font-size:1.6cqw;background:#e5484d;color:#fff;padding:.2cqw .8cqw;border-radius:.6cqw}
+.empty{grid-column:1/-1;color:var(--mute);font-size:14px}
+@media(max-width:900px){main{grid-template-columns:1fr}#panel{border-right:0;order:2}#deck{order:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;border-bottom:1px solid var(--line)}#deck .slide{flex:0 0 min(78vw,360px);scroll-snap-align:start}.deckhead{display:none}#deck .empty{flex:0 0 100%}}
+@media(max-width:520px){#go{display:none}.clip{grid-template-columns:96px minmax(0,1fr)}.clip canvas{width:96px}.row2{grid-template-columns:1fr}header h1{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<header>
+  <h1><i></i>PCI case deck</h1>
+  <nav id="tabs" aria-label="Steps">
+    <button data-step="case">Case</button><button data-step="clips">Clips<b id="nclips"></b></button><button data-step="story">Story</button><button data-step="export">Export</button>
+  </nav>
+  <span class="grow"></span>
+  <button class="btn primary" id="go">Build deck</button>
+</header>
+
+<main>
+  <section id="panel">
+    <div data-pane="case">
+      <h2>Case</h2>
+      <p class="lede">De-identified facts only: no names, dates of birth or hospital numbers. Your words are the ground truth for every slide.</p>
+      <div class="row2">
+        <div><label for="f-title">Title</label><input type="text" id="f-title"></div>
+        <div><label for="f-subtitle">Subtitle</label><input type="text" id="f-subtitle"></div>
+      </div>
+      <div class="row2">
+        <div><label for="f-presenter">Presenter</label><input type="text" id="f-presenter"></div>
+        <div><label for="f-date">Date</label><input type="date" id="f-date"></div>
+      </div>
+      <label for="f-presentation">Presentation</label><textarea id="f-presentation"></textarea>
+      <label for="f-anatomy">Anatomy</label><textarea id="f-anatomy"></textarea>
+      <label for="f-strategy">Strategy</label><textarea id="f-strategy"></textarea>
+      <label for="f-equipment">Equipment</label><textarea id="f-equipment"></textarea>
+      <label for="f-notes">Procedure notes</label><textarea id="f-notes"></textarea>
+      <label for="f-outcome">Outcome</label><textarea id="f-outcome"></textarea>
+      <label for="f-points">Learning points, one per line</label><textarea id="f-points" style="min-height:96px"></textarea>
+      <p class="note">Your text is kept as a draft in this browser only. <button class="btn sm" id="clearcase">Clear case</button></p>
+    </div>
+
+    <div data-pane="clips" hidden>
+      <h2>Clips</h2>
+      <p class="lede">Drop AVI or MP4 cines and JPEG/PNG stills. Drag to reorder. Click a thumbnail to play it; the slider sets the poster frame.</p>
+      <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop files here</strong> or click to choose<br><span style="font-size:13px">AVI (MJPEG or uncompressed), MP4, MOV, WebM, JPEG, PNG</span></div>
+      <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,video/*,image/*" hidden>
+      <div id="cliplist"></div>
+      <details id="redactbox" open>
+        <summary>Hide burned-in text</summary>
+        <p class="note" style="margin-top:6px">Black boxes are burned into every cine and still you export. Drag on the frame to add one; × removes it. Check the corners of your own system's overlay.</p>
+        <div class="redact" id="redact"><canvas id="redactcv" width="512" height="512"></canvas></div>
+        <p class="note"><button class="btn sm" id="corners">Reset to top corners</button> <button class="btn sm" id="noboxes">Remove all</button></p>
+      </details>
+    </div>
+
+    <div data-pane="story" hidden>
+      <h2>Story</h2>
+      <p class="lede">Slide text built from your case. Claude can rewrite it into titles, bullets, speaker notes and a quiz. It receives your typed text only, never images.</p>
+      <button class="btn primary" id="ai" hidden>Write with Claude</button>
+      <button class="btn" id="mine">Use my words only</button>
+      <div class="status" id="aistatus"></div>
+      <div id="storyed"></div>
+    </div>
+
+    <div data-pane="export" hidden>
+      <h2>Export</h2>
+      <p class="lede">Everything is built here in your browser. Cines are re-encoded to MP4 so they play in PowerPoint on Windows and Mac.</p>
+      <label class="check"><input type="checkbox" id="o-loop" checked> Cines start and loop automatically</label>
+      <label class="check"><input type="checkbox" id="o-quiz" checked> Include quiz slides</label>
+      <label for="o-footer">Footer</label><input type="text" id="o-footer" value="For educational use · de-identified">
+      <p style="margin-top:16px"><button class="btn primary" id="build">Build and download PowerPoint</button></p>
+      <div class="status" id="buildstatus"></div>
+      <ul class="log" id="buildlog"></ul>
+    </div>
+  </section>
+
+  <section id="deck" aria-label="Deck preview"></section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const use = name => window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FIELDS = ['title','subtitle','presenter','date','presentation','anatomy','strategy','equipment','notes','outcome','points'];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
+const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade wire escalation fails', presenter:'Interventional Cardiology', date:today(),
+  presentation:'68-year-old man, CCS III angina despite maximal tolerated therapy; inferior ischaemia on stress perfusion.',
+  anatomy:'Proximal RCA CTO, blunt stump, ~25 mm, J-CTO 3. Septal collaterals from LAD (CC2).',
+  strategy:'Dual injection. Antegrade wire escalation first, early switch to retrograde via septal collaterals.',
+  equipment:'8F EBU 3.5 (LAD), 8F AL1 (RCA); Fielder XT, Gaia 2nd, Sion; Corsair Pro; RG3.',
+  notes:'Gaia 2nd went subintimal at mid-RCA. Retrograde Sion crossed septal S1. Reverse CART with 3.0 NC balloon, externalised, IVUS-guided 3 DES.',
+  outcome:'TIMI 3, no perforation, contrast 220 ml. Home next day.',
+  points:'Dual injection is mandatory to define the distal cap and collaterals.\nSet a time/contrast threshold for antegrade attempts and switch early.\nIn reverse CART, size the antegrade balloon on IVUS, not the angiogram.'};
+
+let kase = {}, clips = [], story = null, step = 'case', seq = 0;
+let boxes = [];
+const CORNERS = [{x:0,y:0,w:.36,h:.08},{x:.64,y:0,w:.36,h:.08}];
+const store = { get(k){ try { return JSON.parse(localStorage.getItem('pcideck:'+k)); } catch { return null; } },
+                set(k,v){ try { localStorage.setItem('pcideck:'+k, JSON.stringify(v)); } catch {} } };
+
+/* ---------- AVI reading (RIFF; MJPEG or uncompressed DIB) ---------- */
+const STD_DHT = Uint8Array.from(atob('/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6'), c => c.charCodeAt(0));
+
+function parseAVI(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const cc = o => String.fromCharCode(u8[o], u8[o+1], u8[o+2], u8[o+3]);
+  if (cc(0) !== 'RIFF' || cc(8) !== 'AVI ') throw new Error('not a valid AVI file');
+  const info = {frames: []}; let strl = -1, vid = -1;
+  const walk = (o, end) => {
+    while (o + 8 <= end) {
+      const id = cc(o), size = dv.getUint32(o + 4, true), body = o + 8, stop = Math.min(body + size, end);
+      if (id === 'LIST' || id === 'RIFF') { if (cc(body) === 'strl') strl++; walk(body + 4, stop); }
+      else if (id === 'avih') { info.us = dv.getUint32(body, true); info.w = dv.getUint32(body + 32, true); info.h = dv.getUint32(body + 36, true); }
+      else if (id === 'strh' && cc(body) === 'vids' && vid < 0) { vid = strl; info.handler = cc(body + 4); info.scale = dv.getUint32(body + 20, true); info.rate = dv.getUint32(body + 24, true); }
+      else if (id === 'strf' && strl === vid && !info.bih) {
+        const n = dv.getUint32(body, true);
+        info.bih = {w: dv.getInt32(body + 4, true), h: dv.getInt32(body + 8, true), bits: dv.getUint16(body + 14, true), comp: dv.getUint32(body + 16, true), compcc: cc(body + 16), clr: dv.getUint32(body + 32, true)};
+        info.palette = u8.subarray(body + n, stop);
+      }
+      else if (/^\d\d(dc|db)$/.test(id) && +id.slice(0, 2) === vid) {
+        if (size) info.frames.push(u8.subarray(body, stop)); else if (info.frames.length) info.frames.push(info.frames.at(-1));
+      }
+      o = body + size + (size & 1);
+    }
+  };
+  walk(0, u8.length);
+  if (!info.bih || !info.frames.length) throw new Error('no video stream found');
+  const b = info.bih;
+  info.w = Math.abs(b.w) || info.w; info.h = Math.abs(b.h) || info.h;
+  info.fps = info.scale && info.rate ? info.rate / info.scale : (info.us ? 1e6 / info.us : 15);
+  const tag = (b.comp ? b.compcc : info.handler).toUpperCase();
+  if (b.comp === 0) info.codec = 'raw';
+  else if (['MJPG','AVRN','DMB1','JPEG','MJPA'].includes(tag)) info.codec = 'mjpeg';
+  else throw new Error(`uses the ${tag.trim() || 'unknown'} codec, which a browser can't read. Export as MJPEG AVI or MP4 instead`);
+  if (info.codec === 'raw' && ![8, 24, 32].includes(b.bits)) throw new Error(`uncompressed ${b.bits}-bit AVI isn't supported`);
+  return info;
+}
+function fixJpeg(f) {             // many AVI MJPEG frames omit the Huffman tables
+  let i = 2;
+  while (i + 4 < f.length && f[i] === 0xFF) {
+    const m = f[i + 1];
+    if (m === 0xC4) return f;
+    if (m === 0xDA) break;
+    i += 2 + ((f[i + 2] << 8) | f[i + 3]);
+  }
+  const out = new Uint8Array(f.length + STD_DHT.length);
+  out.set(f.subarray(0, 2)); out.set(STD_DHT, 2); out.set(f.subarray(2), 2 + STD_DHT.length);
+  return out;
+}
+function rawToImageData(info, f) {
+  const {w, h, bits} = info.bih, W = Math.abs(w), H = Math.abs(h), bpp = bits / 8;
+  const stride = ((W * bits + 31) >> 5) * 4, out = new ImageData(W, H), d = out.data, pal = info.palette;
+  for (let y = 0; y < H; y++) {
+    const row = (h > 0 ? H - 1 - y : y) * stride;
+    for (let x = 0; x < W; x++) {
+      const s = row + x * bpp, o = (y * W + x) * 4;
+      if (bits === 8) { const p = f[s] * 4; d[o] = pal.length > p + 2 ? pal[p + 2] : f[s]; d[o+1] = pal.length > p + 2 ? pal[p + 1] : f[s]; d[o+2] = pal.length > p + 2 ? pal[p] : f[s]; }
+      else { d[o] = f[s + 2]; d[o+1] = f[s + 1]; d[o+2] = f[s]; }
+      d[o+3] = 255;
+    }
+  }
+  return out;
+}
+
+/* ---------- frame sources: one interface for AVI, browser video, still, sample ---------- */
+async function frameOf(c, i) {
+  i = Math.max(0, Math.min(c.n - 1, i | 0));
+  if (c.cache && c.cache.i === i) return c.cache.img;
+  let img;
+  if (c.src === 'avi' && c.avi.codec === 'mjpeg') img = await createImageBitmap(new Blob([fixJpeg(c.avi.frames[i])], {type: 'image/jpeg'}));
+  else if (c.src === 'avi') img = await createImageBitmap(rawToImageData(c.avi, c.avi.frames[i]));
+  else if (c.src === 'video') img = await seek(c, i / c.fps);
+  else if (c.src === 'image') img = c.img;
+  else img = synth(c, i);
+  c.cache = {i, img: img};
+  return img;
+}
+function seek(c, t) {
+  c.lock = (c.lock || Promise.resolve()).then(() => new Promise((res, rej) => {
+    const v = c.video, done = () => { v.removeEventListener('seeked', done); res(v); };
+    if (Math.abs(v.currentTime - t) < 1e-3 && v.readyState >= 2) return res(v);
+    v.addEventListener('seeked', done); v.onerror = () => rej(new Error('video could not be decoded'));
+    v.currentTime = Math.min(t, Math.max(0, v.duration - 0.01));
+  }));
+  return c.lock;
+}
+function synth(c, i) {               // sample cine: a vessel that fills with contrast and washes out
+  const cv = c.sc || (c.sc = document.createElement('canvas')); cv.width = cv.height = 512;
+  const g = cv.getContext('2d'), t = i / c.n;
+  g.fillStyle = '#a9a9a9'; g.fillRect(0, 0, 512, 512);
+  let s = 7 + i * 31 + c.seed; for (let k = 0; k < 900; k++) { s = s * 16807 % 2147483647; g.fillStyle = `rgba(0,0,0,${(s % 10) / 120})`; g.fillRect(s % 512, (s >> 9) % 512, 3, 3); }
+  const fill = Math.max(0, Math.min(1, (t - .15) * 3)) * (1 - Math.max(0, t - .7) * 3), a = (.15 + .8 * fill).toFixed(2);
+  g.strokeStyle = `rgba(25,25,28,${a})`; g.lineCap = 'round';
+  const tree = c.tree;
+  tree.forEach(([w, pts]) => { g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); });
+  g.fillStyle = '#fff'; g.font = '15px sans-serif'; g.fillText('SAMPLE PATIENT  ID 0000000', 10, 22); g.fillText('DATE', 450, 22);
+  return cv;
+}
+const TREES = [
+  [[13,[[250,40],[232,150],[262,250],[224,350],[246,480]]],[7,[[232,150],[130,220],[96,330]]]],
+  [[12,[[300,50],[280,170],[200,260],[180,400]]],[6,[[280,170],[360,260],[380,380]]],[5,[[200,260],[120,300]]]],
+  [[12,[[120,60],[240,140],[330,260],[360,460]]],[6,[[240,140],[230,300],[260,420]]]]];
+
+/* ---------- drawing a frame with redaction ---------- */
+function paint(ctx, img, W, H, withBoxes = true) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (img) ctx.drawImage(img, 0, 0, W, H);
+  if (withBoxes) { ctx.fillStyle = '#000'; boxes.forEach(b => ctx.fillRect(b.x * W, b.y * H, b.w * W, b.h * H)); }
+}
+async function refreshThumb(c) {
+  const img = await frameOf(c, c.poster);
+  const cv = document.createElement('canvas'); const s = 360 / Math.max(c.w, c.h);
+  cv.width = Math.round(c.w * s); cv.height = Math.round(c.h * s);
+  paint(cv.getContext('2d'), img, cv.width, cv.height);
+  c.thumb = cv.toDataURL('image/jpeg', .85);
+  const el = document.querySelector(`[data-id="${c.id}"] canvas`);
+  if (el) { el.width = cv.width; el.height = cv.height; el.getContext('2d').drawImage(cv, 0, 0); }
+  renderDeck();
+}
+
+/* ---------- adding files ---------- */
+async function addFiles(list) {
+  if (clips.some(c => c.sample)) { clips = clips.filter(c => !c.sample); story = null; store.set('story', null); }
+  for (const f of list) {
+    const ext = f.name.split('.').pop().toLowerCase();
+    const c = {id: 'c' + (++seq), name: f.name, phase: '', caption: '', poster: 0, err: ''};
+    try {
+      if (ext === 'avi') {
+        c.avi = parseAVI(await f.arrayBuffer());
+        Object.assign(c, {src: 'avi', kind: 'video', w: c.avi.w, h: c.avi.h, fps: c.avi.fps, n: c.avi.frames.length, label: `AVI · ${c.avi.codec === 'raw' ? 'uncompressed' : 'MJPEG'}`});
+        await frameOf(c, 0);
+      } else if (f.type.startsWith('video') || ['mp4','mov','m4v','webm'].includes(ext)) {
+        const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(f);
+        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("the browser can't decode this video")); });
+        Object.assign(c, {src: 'video', kind: 'video', video: v, w: v.videoWidth, h: v.videoHeight, fps: 25, n: Math.max(1, Math.floor(v.duration * 25)), label: ext.toUpperCase()});
+      } else if (f.type.startsWith('image') || ['jpg','jpeg','png'].includes(ext)) {
+        const img = await createImageBitmap(f);
+        Object.assign(c, {src: 'image', kind: 'image', img, w: img.width, h: img.height, n: 1, label: 'Still'});
+      } else continue;
+      c.poster = Math.floor(c.n * .5);
+    } catch (e) { c.err = `${f.name}: ${e.message}`; c.kind = 'bad'; }
+    clips.push(c);
+    renderClips();
+    if (!c.err) await refreshThumb(c);
+  }
+  drawRedact();
+}
+function addSamples() {
+  [['01_dual_injection.avi','Baseline','Dual injection: proximal RCA CTO, septal collaterals from LAD'],
+   ['02_antegrade_wire.avi','Antegrade','Gaia 2nd tracks subintimally at mid-RCA'],
+   ['03_final.avi','Result','Final result: TIMI 3, no perforation']].forEach(([name, phase, caption], k) => {
+    clips.push({id: 'c' + (++seq), name, phase, caption, src: 'synth', kind: 'video', sample: true, seed: k * 97, tree: TREES[k], w: 512, h: 512, fps: 15, n: 60, poster: 33, label: 'Sample cine'});
+  });
+}
+
+/* ---------- clips UI ---------- */
+function fmt(c) { return c.kind === 'video' ? `${c.w}×${c.h} · ${Math.round(c.fps)} fps · ${(c.n / c.fps).toFixed(1)} s` : `${c.w}×${c.h}`; }
+function renderClips() {
+  $('#nclips').textContent = clips.filter(c => !c.err).length || '';
+  $('#cliplist').innerHTML = clips.map((c, i) => c.err ? `
+    <div class="clip" data-id="${c.id}" style="grid-template-columns:1fr"><div><span class="tag err">Can't use</span> ${esc(c.err)}
+    <div class="tools"><button class="btn sm" data-act="del">Remove</button></div></div></div>` : `
+    <div class="clip" data-id="${c.id}" draggable="true">
+      <canvas width="132" height="132" title="Click to play"></canvas>
+      <div>
+        <div class="meta"><span class="handle" title="Drag to reorder">⋮⋮</span><span class="name">${esc(c.name)}</span>${c.sample ? '<span class="tag">Sample</span>' : ''}</div>
+        <div class="meta">${esc(c.label)} · ${fmt(c)}</div>
+        <input type="text" id="ph-${c.id}" data-k="phase" placeholder="Phase, e.g. Baseline" value="${esc(c.phase)}">
+        <input type="text" id="cap-${c.id}" data-k="caption" placeholder="Your caption: what this shows" value="${esc(c.caption)}">
+        ${c.kind === 'video' ? `<div class="scrub">Poster<input type="range" min="0" max="${c.n - 1}" value="${c.poster}" aria-label="Poster frame for ${esc(c.name)}"><span>${(c.poster / c.fps).toFixed(1)} s</span></div>` : ''}
+        <div class="tools"><button class="btn sm" data-act="up" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn sm" data-act="down" ${i < clips.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button class="btn sm" data-act="del">Remove</button></div>
+      </div>
+    </div>`).join('');
+  clips.forEach(c => { if (c.thumb) { const el = document.querySelector(`[data-id="${c.id}"] canvas`), im = new Image(); im.onload = () => { el.width = im.width; el.height = im.height; el.getContext('2d').drawImage(im, 0, 0); }; im.src = c.thumb; } });
+}
+const clipOf = el => clips.find(c => c.id === el.closest('.clip')?.dataset.id);
+$('#cliplist').addEventListener('input', e => {
+  const c = clipOf(e.target); if (!c) return;
+  if (e.target.dataset.k) { c[e.target.dataset.k] = e.target.value; renderDeck(); }
+  if (e.target.type === 'range') {
+    c.poster = +e.target.value; e.target.nextElementSibling.textContent = (c.poster / c.fps).toFixed(1) + ' s';
+    clearTimeout(c.t); c.t = setTimeout(() => refreshThumb(c), 60);
+  }
+});
+$('#cliplist').addEventListener('click', async e => {
+  const c = clipOf(e.target); if (!c) return;
+  const act = e.target.dataset.act, i = clips.indexOf(c);
+  if (act === 'del') { clips.splice(i, 1); if (story) delete story.slides[c.id]; renderClips(); renderDeck(); drawRedact(); }
+  if (act === 'up' || act === 'down') { const j = act === 'up' ? i - 1 : i + 1; [clips[i], clips[j]] = [clips[j], clips[i]]; renderClips(); renderDeck(); }
+  if (e.target.tagName === 'CANVAS' && c.kind === 'video') play(c, e.target);
+});
+async function play(c, el) {
+  if (c.playing) { c.playing = false; return; }
+  c.playing = true; const g = el.getContext('2d');
+  for (let i = 0; c.playing && el.isConnected; i = (i + 1) % c.n) {
+    const t0 = performance.now(); paint(g, await frameOf(c, i), el.width, el.height);
+    await new Promise(r => setTimeout(r, Math.max(0, 1000 / c.fps - (performance.now() - t0))));
+  }
+  c.playing = false; if (el.isConnected) refreshThumb(c);
+}
+let dragId = null;
+$('#cliplist').addEventListener('dragstart', e => { dragId = e.target.closest('.clip')?.dataset.id; e.target.classList?.add('dragging'); });
+$('#cliplist').addEventListener('dragend', e => { e.target.classList?.remove('dragging'); dragId = null; });
+$('#cliplist').addEventListener('dragover', e => { if (dragId) e.preventDefault(); });
+$('#cliplist').addEventListener('drop', e => {
+  const to = clipOf(e.target); if (!dragId || !to) return; e.preventDefault(); e.stopPropagation();
+  const from = clips.findIndex(c => c.id === dragId), [m] = clips.splice(from, 1); clips.splice(clips.indexOf(to) + (from <= clips.indexOf(to) ? 1 : 0), 0, m);
+  renderClips(); renderDeck();
+});
+const drop = $('#drop');
+drop.onclick = () => $('#file').click(); drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
+$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); const fs = [...e.dataTransfer.files]; if (fs.length) addFiles(fs); });
+
+/* ---------- redaction editor ---------- */
+async function drawRedact() {
+  const c = clips.find(c => !c.err), cv = $('#redactcv'), g = cv.getContext('2d');
+  cv.width = c ? c.w : 512; cv.height = c ? c.h : 512;
+  paint(g, c ? await frameOf(c, c.poster) : null, cv.width, cv.height, false);
+  const wrap = $('#redact'); wrap.querySelectorAll('.box').forEach(b => b.remove());
+  boxes.forEach((b, k) => {
+    const d = document.createElement('div'); d.className = 'box';
+    Object.assign(d.style, {left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%'});
+    d.innerHTML = `<button aria-label="Remove box" data-k="${k}">×</button>`; wrap.appendChild(d);
+  });
+  store.set('boxes', boxes);
+}
+function boxesChanged() { drawRedact(); clips.filter(c => !c.err).forEach(refreshThumb); }
+$('#corners').onclick = () => { boxes = CORNERS.map(b => ({...b})); boxesChanged(); };
+$('#noboxes').onclick = () => { boxes = []; boxesChanged(); };
+{
+  const wrap = $('#redact'); let start = null, ghost = null;
+  const pt = e => { const r = wrap.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+  wrap.addEventListener('click', e => { if (e.target.dataset.k != null) { boxes.splice(+e.target.dataset.k, 1); boxesChanged(); } });
+  wrap.addEventListener('pointerdown', e => { if (e.target.tagName === 'BUTTON') return; start = pt(e); wrap.setPointerCapture(e.pointerId); ghost = document.createElement('div'); ghost.className = 'box'; wrap.appendChild(ghost); });
+  wrap.addEventListener('pointermove', e => { if (!start) return; const [x, y] = pt(e);
+    Object.assign(ghost.style, {left: Math.min(x, start[0]) * 100 + '%', top: Math.min(y, start[1]) * 100 + '%', width: Math.abs(x - start[0]) * 100 + '%', height: Math.abs(y - start[1]) * 100 + '%'}); });
+  wrap.addEventListener('pointerup', e => { if (!start) return; const [x, y] = pt(e), b = {x: Math.min(x, start[0]), y: Math.min(y, start[1]), w: Math.abs(x - start[0]), h: Math.abs(y - start[1])};
+    start = null; ghost.remove(); if (b.w > .02 && b.h > .015) { boxes.push(b); boxesChanged(); } });
+}
+
+/* ---------- story: template, Claude, editor ---------- */
+const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+const usable = () => clips.filter(c => !c.err);
+function template() {
+  return {deck_title: kase.title || 'Complex PCI case', subtitle: kase.subtitle || '',
+    summary: ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
+    slides: Object.fromEntries(usable().map(c => [c.id, {title: c.phase || c.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), bullets: c.caption ? [c.caption] : [], notes: c.caption}])),
+    points: lines(kase.points).map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
+}
+function current() {               // AI story where it exists, template for anything it doesn't cover
+  const t = template(); if (!story) return t;
+  return {...t, ...story, slides: Object.fromEntries(usable().map(c => [c.id, story.slides[c.id] || t.slides[c.id]]))};
+}
+async function writeWithClaude() {
+  const sample = await use('sample'); if (!sample) return;
+  const st = $('#aistatus'); st.className = 'status'; st.textContent = 'Thinking… (usually 20–60 s)';
+  $('#ai').disabled = true;
+  const cl = usable().map((c, i) => `${c.id}: ${c.kind}${c.kind === 'video' ? ` ${(c.n / c.fps).toFixed(1)} s` : ''}; phase: ${c.phase || '—'}; operator caption: ${c.caption || '—'}`).join('\n');
+  const input = `You are an interventional cardiology educator writing a teaching deck for cardiology trainees and cath lab staff from an operator's de-identified notes on a complex PCI case. UK English.
+
+Hard rules: the operator's notes and captions are the only source of clinical facts. Never invent lesion data, equipment, doses, pressures, complications or outcomes that are not stated. Where a caption is missing, write a neutral title and leave the bullets for the operator to fill rather than guessing what the clip shows. List anything you are unsure of in "flags".
+
+Narrative arc: clinical problem, strategy, key procedural moments, result, lessons. Each clip slide: title of at most 8 words, 2 to 4 terse bullets, speaker notes of 3 to 5 sentences the presenter can read aloud. Expand each operator learning point (keep its meaning) with a 1 to 2 sentence mechanistic explanation. Write 2 or 3 single-best-answer quiz questions drawn from the learning points, 4 options each.
+
+CASE
+Title: ${kase.title}
+Presentation: ${kase.presentation}
+Anatomy: ${kase.anatomy}
+Strategy: ${kase.strategy}
+Equipment: ${kase.equipment}
+Procedure notes: ${kase.notes}
+Outcome: ${kase.outcome}
+Learning points:
+${lines(kase.points).map(p => '- ' + p).join('\n')}
+
+CLIPS (in order)
+${cl}
+
+Reply with JSON only, exactly this shape:
+{"deck_title": string, "subtitle": string, "summary": [string], "slides": {"<clip id>": {"title": string, "bullets": [string], "notes": string}}, "points": [{"point": string, "explanation": string}], "quiz": [{"question": string, "options": [string], "answer": string, "explanation": string}], "flags": [string]}`;
+  try {
+    const r = await sample.json(input, {modelTier: 'complex', onText: () => { st.textContent = 'Writing…'; }});
+    if (!r || typeof r !== 'object' || !r.slides) throw {code: 'shape', message: 'Claude returned an unexpected shape.'};
+    story = {deck_title: r.deck_title, subtitle: r.subtitle, summary: r.summary || [], slides: {}, points: r.points || [], quiz: r.quiz || [], flags: r.flags || []};
+    for (const c of usable()) if (r.slides[c.id]) story.slides[c.id] = {title: r.slides[c.id].title || '', bullets: r.slides[c.id].bullets || [], notes: r.slides[c.id].notes || ''};
+    st.textContent = story.flags.length ? `Done. Check: ${story.flags.join(' · ')}` : 'Done. Read it through before you present.';
+    store.set('story', story); renderStory(); renderDeck();
+  } catch (e) {
+    st.className = 'status bad';
+    st.textContent = e.code === 'not_granted' ? 'Claude was not allowed for this page. Your own words are used instead.' : e.code === 'rate_limited' ? 'Too many requests just now. Try again in a minute.' : `Couldn't write the story (${e.message || e.code}). Your own words are used instead.`;
+    if (e.code === 'not_granted') $('#ai').hidden = true;
+  }
+  $('#ai').disabled = false;
+}
+$('#mine').onclick = () => { story = null; store.set('story', null); $('#aistatus').textContent = 'Using your words only.'; renderStory(); renderDeck(); };
+$('#ai').onclick = writeWithClaude;
+function renderStory() {
+  const s = current(), cs = usable();
+  $('#storyed').innerHTML = `
+    <div class="sl"><h3>Title slide</h3><input type="text" id="s-title" data-p="deck_title" value="${esc(s.deck_title)}"><input type="text" id="s-sub" data-p="subtitle" value="${esc(s.subtitle)}" placeholder="Subtitle" style="margin-top:6px">
+    <label for="s-sum">Case summary, one bullet per line</label><textarea id="s-sum" data-p="summary">${esc(s.summary.join('\n'))}</textarea></div>
+    ${cs.map((c, i) => { const sl = s.slides[c.id]; return `<div class="sl"><h3>Slide ${i + 3} · ${esc(c.name)}</h3>
+      <input type="text" id="t-${c.id}" data-c="${c.id}" data-f="title" value="${esc(sl.title)}">
+      <label for="b-${c.id}">Bullets, one per line</label><textarea id="b-${c.id}" data-c="${c.id}" data-f="bullets">${esc(sl.bullets.join('\n'))}</textarea>
+      <label for="n-${c.id}">Speaker notes</label><textarea id="n-${c.id}" data-c="${c.id}" data-f="notes">${esc(sl.notes)}</textarea></div>`; }).join('')}
+    <div class="sl"><h3>Learning points</h3>${s.points.map((p, k) => `<input type="text" id="lp-${k}" data-lp="${k}" data-f="point" value="${esc(p.point)}" style="margin-top:6px"><textarea id="lpe-${k}" data-lp="${k}" data-f="explanation" placeholder="Why it holds (optional)" style="margin-top:4px;min-height:44px">${esc(p.explanation)}</textarea>`).join('') || '<p class="note">Add learning points on the Case step.</p>'}</div>
+    ${s.quiz.length ? `<details><summary>Quiz (${s.quiz.length} questions)</summary>${s.quiz.map(q => `<p style="margin:10px 0 2px;font-weight:600">${esc(q.question)}</p><p class="note" style="margin:0">${q.options.map(esc).join(' · ')}<br>Answer: ${esc(q.answer)}</p>`).join('')}</details>` : ''}`;
+}
+$('#storyed').addEventListener('input', e => {
+  const el = e.target; if (!story) story = template();
+  if (el.dataset.p) story[el.dataset.p] = el.dataset.p === 'summary' ? lines(el.value) : el.value;
+  if (el.dataset.c) { const sl = story.slides[el.dataset.c] || (story.slides[el.dataset.c] = {...template().slides[el.dataset.c]}); sl[el.dataset.f] = el.dataset.f === 'bullets' ? lines(el.value) : el.value; }
+  if (el.dataset.lp) story.points[+el.dataset.lp][el.dataset.f] = el.value;
+  store.set('story', story); renderDeck();
+});
+
+/* ---------- deck preview (the picture) ---------- */
+function renderDeck() {
+  const s = current(), cs = usable(); let n = 0;
+  const foot = `<div class="ft">${esc($('#o-footer').value)}</div>`, num = () => `<div class="n">${++n}</div>`;
+  const parts = [`<div class="slide title"><div class="bar"></div><div class="t">${esc(s.deck_title)}</div><div class="sub">${esc(s.subtitle)}</div><div class="meta2">${esc([kase.presenter, kase.date].filter(Boolean).join(' · '))}</div>${foot}${num()}</div>`];
+  if (s.summary.length) parts.push(`<div class="slide"><div class="t">The case</div><div class="tag2">Presentation</div><div class="bl" style="left:4cqw">${s.summary.map(b => `<p>${esc(b)}</p>`).join('')}</div>${foot}${num()}</div>`);
+  cs.forEach(c => { const sl = s.slides[c.id], ar = c.w / c.h;
+    parts.push(`<div class="slide"><div class="t">${esc(sl.title)}</div><div class="tag2">${esc(c.phase)}</div>
+      <div class="img" style="aspect-ratio:${ar};${c.thumb ? `background-image:url(${c.thumb})` : ''}"></div>${c.kind === 'video' ? '<div class="play">▶ loop</div>' : ''}
+      <div class="bl" style="left:${(3.4 + 40 * ar + 3).toFixed(1)}cqw">${sl.bullets.map(b => `<p>${esc(b)}</p>`).join('')}</div>${foot}${num()}</div>`); });
+  if (s.points.length) parts.push(`<div class="slide"><div class="t">Learning points</div><div class="tag2">Take-home</div><div class="bl" style="left:4cqw">${s.points.map(p => `<p><b>${esc(p.point)}</b>${p.explanation ? `<br><span style="color:#9aa4b2">${esc(p.explanation)}</span>` : ''}</p>`).join('')}</div>${foot}${num()}</div>`);
+  if ($('#o-quiz').checked) s.quiz.forEach(q => parts.push(`<div class="slide"><div class="t">Quiz</div><div class="tag2">Test yourself</div><div class="bl" style="left:4cqw"><p>${esc(q.question)}</p>${q.options.map((o, k) => `<p>${'ABCDE'[k]}. ${esc(o)}</p>`).join('')}</div>${foot}${num()}</div>`, `<div class="slide"><div class="t">Answer</div><div class="bl" style="left:4cqw"><p>${esc(q.answer)}</p><p>${esc(q.explanation)}</p></div>${foot}${num()}</div>`));
+  $('#deck').innerHTML = `<div class="deckhead"><strong>Deck preview</strong><span>${n} slides · ${cs.filter(c => c.kind === 'video').length} cines</span></div>` + parts.join('') + (cs.length ? '' : '<p class="empty">Add clips on the Clips step to see them here.</p>');
+}
+
+/* ---------- export: H.264 via WebCodecs, PptxGenJS, autoplay timing ---------- */
+const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.42001f'];
+const even = x => Math.max(2, Math.round(x / 2) * 2);
+async function encode(c, onp) {
+  if (typeof VideoEncoder === 'undefined') throw new Error('this browser has no video encoder; use a current Chrome, Edge or Safari');
+  const s = Math.min(1, 1024 / c.h), W = even(c.w * s), H = even(c.h * s), fps = Math.round(c.fps) || 15;
+  let codec = null;
+  for (const k of CODECS) { try { if ((await VideoEncoder.isConfigSupported({codec: k, width: W, height: H, bitrate: 6e6, framerate: fps})).supported) { codec = k; break; } } catch {} }
+  if (!codec) throw new Error('this browser cannot encode H.264 video');
+  const muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory'});
+  let fail = null;
+  const enc = new VideoEncoder({output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => { fail = e; }});
+  enc.configure({codec, width: W, height: H, bitrate: 6e6, framerate: fps, avc: {format: 'avc'}});
+  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d');
+  for (let i = 0; i < c.n; i++) {
+    if (fail) throw fail;
+    paint(g, await frameOf(c, i), W, H);
+    const fr = new VideoFrame(cv, {timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps)});
+    enc.encode(fr, {keyFrame: i % (fps * 2) === 0}); fr.close();
+    while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
+    if (i % 5 === 0) onp(i / c.n);
+  }
+  await enc.flush(); enc.close(); muxer.finalize();
+  return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: c.n / fps};
+}
+async function still(c, i, maxH = 1080) {
+  const s = Math.min(1, maxH / c.h), cv = document.createElement('canvas'); cv.width = even(c.w * s); cv.height = even(c.h * s);
+  paint(cv.getContext('2d'), await frameOf(c, i), cv.width, cv.height); return cv.toDataURL('image/jpeg', .92);
+}
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+const P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+const timing = (spid, ms) => `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="afterEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="6" dur="${ms}" fill="hold"/><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:video><p:cMediaNode vol="0"><p:cTn id="7" repeatCount="indefinite" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl></p:cMediaNode></p:video></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
+async function finish(ab, durs, loop) {   // unique shape ids on every slide (PptxGenJS repeats them for media), then auto-play + loop
+  const zip = await JSZip.loadAsync(ab);
+  for (const name of Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))) {
+    let xml = await zip.file(name).async('string'), next = 1, spid = null;
+    xml = xml.replace(/<p:cNvPr id="\d+"/g, () => `<p:cNvPr id="${next++}"`);
+    const ms = durs[+name.match(/(\d+)\.xml$/)[1]];
+    if (loop && ms) {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const pic = [...doc.getElementsByTagNameNS(P, 'pic')].find(p => p.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'videoFile').length);
+      if (pic) spid = pic.getElementsByTagNameNS(P, 'cNvPr')[0].getAttribute('id');
+    }
+    if (spid) {
+      xml = xml.replace(/<p:timing>[\s\S]*?<\/p:timing>/, '');
+      xml = xml.includes('</p:clrMapOvr>') ? xml.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + timing(spid, ms)) : xml.replace('</p:sld>', timing(spid, ms) + '</p:sld>');
+    }
+    zip.file(name, xml);
+  }
+  return zip.generateAsync({type: 'uint8array'});
+}
+function fit(ar, bw, bh) { return bw / bh > ar ? [bh * ar, bh] : [bw, bw / ar]; }
+async function build() {
+  const st = $('#buildstatus'), log = $('#buildlog'), btn = $('#build');
+  const say = (t, cls = '') => { const li = document.createElement('li'); li.textContent = t; li.className = cls; log.appendChild(li); return li; };
+  log.innerHTML = ''; st.className = 'status'; st.textContent = ''; btn.disabled = $('#go').disabled = true;
+  try {
+    if (typeof PptxGenJS === 'undefined' || typeof JSZip === 'undefined' || typeof Mp4Muxer === 'undefined') throw new Error('the PowerPoint libraries did not load; reload the page');
+    const s = current(), cs = usable(), footer = $('#o-footer').value;
+    if (!cs.length) throw new Error('add at least one clip first');
+    const pres = new PptxGenJS(); pres.layout = 'LAYOUT_WIDE'; pres.title = s.deck_title;
+    const BG = '0B0F14', FG = 'F2F4F7', MUTE = '9AA4B2', RED = 'E03C31', SW = 13.333, SH = 7.5, M = .45;
+    const durs = {}; let n = 0;
+    const base = (title, tag) => { const sl = pres.addSlide(); n++; sl.background = {color: BG};
+      sl.addShape(pres.ShapeType.rect, {x: 0, y: 0, w: .12, h: SH, fill: {color: RED}, line: {color: RED}});
+      if (footer) sl.addText(footer, {x: M, y: SH - .45, w: 8, h: .35, fontSize: 10, color: MUTE});
+      sl.addText(String(n), {x: SW - 1.2, y: SH - .45, w: .8, h: .35, fontSize: 10, color: MUTE, align: 'right'});
+      if (title) sl.addText(title, {x: M, y: .25, w: SW - 4.4, h: .8, fontSize: 30, bold: true, color: FG, valign: 'top'});
+      if (tag) sl.addText(tag.toUpperCase(), {x: SW - 3.95, y: .3, w: 3.5, h: .5, fontSize: 12, color: MUTE, align: 'right'});
+      return sl; };
+    const bullets = (sl, items, x, y, w, h, size = 18) => items.length && sl.addText(items.map(t => ({text: t, options: {bullet: {code: '25A0'}, color: FG, fontSize: size, paraSpaceAfter: 10}})), {x, y, w, h, valign: 'top'});
+    const t0 = base('', ''); t0.addShape(pres.ShapeType.rect, {x: M, y: 2.6, w: 1.2, h: .08, fill: {color: RED}, line: {color: RED}});
+    t0.addText(s.deck_title, {x: M, y: 2.8, w: SW - 2 * M, h: 1.5, fontSize: 44, bold: true, color: FG, valign: 'top'});
+    if (s.subtitle) t0.addText(s.subtitle, {x: M, y: 4.3, w: SW - 2 * M, h: .8, fontSize: 22, color: MUTE});
+    const meta = [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'});
+    if (s.summary.length) bullets(base('The case', 'Presentation'), s.summary, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
+    for (const c of cs) {
+      const sl = s.slides[c.id], li = say(`${c.name}: ${c.kind === 'video' ? 'encoding…' : 'adding still'}`);
+      const slide = base(sl.title, c.phase), top = 1.25, bot = SH - .6, bw = sl.bullets.length ? SW * .62 : SW - 2 * M;
+      const [w, h] = fit(c.w / c.h, bw, bot - top), y = top + (bot - top - h) / 2;
+      if (c.kind === 'video') {
+        const v = await encode(c, p => { li.textContent = `${c.name}: encoding ${Math.round(p * 100)}%`; });
+        slide.addMedia({type: 'video', data: 'data:video/mp4;base64,' + b64(v.bytes), cover: await still(c, c.poster), extn: 'mp4', x: M, y, w, h});
+        durs[n] = Math.max(1, Math.round(v.secs * 1000));
+      } else slide.addImage({data: await still(c, 0), x: M, y, w, h});
+      if (sl.notes) slide.addNotes(sl.notes);
+      bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top);
+      li.textContent = `${c.name}: done`; li.className = 'done';
+    }
+    if (s.points.length) { const sl = base('Learning points', 'Take-home'), runs = [];
+      s.points.forEach((p, k) => { runs.push({text: `${k + 1}.  ${p.point}`, options: {bold: true, fontSize: 21, color: FG, breakLine: true, paraSpaceBefore: 8}}); if (p.explanation) runs.push({text: p.explanation, options: {fontSize: 15, color: MUTE, indentLevel: 1, breakLine: true}}); });
+      sl.addText(runs, {x: M + .2, y: 1.35, w: SW - 2 * M - .4, h: SH - 2, valign: 'top'}); }
+    if ($('#o-quiz').checked) for (const q of s.quiz) {
+      bullets(base('Quiz', 'Test yourself'), [q.question, ...q.options.map((o, k) => `${'ABCDE'[k]}.  ${o}`)], M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
+      bullets(base('Answer', 'Test yourself'), [q.answer, q.explanation].filter(Boolean), M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
+    }
+    const li = say('Assembling PowerPoint…');
+    let out = await pres.write({outputType: 'arraybuffer'});
+    out = await finish(out, durs, $('#o-loop').checked);
+    li.textContent = 'PowerPoint assembled'; li.className = 'done';
+    const fname = `${(kase.date || today())}_${(s.deck_title || 'PCI case').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60)}.pptx`;
+    const dl = await use('downloads');
+    if (!dl) throw new Error("downloads aren't available in this view; open the page in claude.ai on a computer");
+    try { await dl.save({filename: fname, data: out}); st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB).`; }
+    catch (e) { st.className = 'status bad'; st.textContent = e.code === 'declined' ? 'Download cancelled. Press Build again to retry.' : `Couldn't save the file: ${e.message || e.code}`; }
+  } catch (e) { st.className = 'status bad'; st.textContent = `Couldn't build: ${e.message || e}`; }
+  btn.disabled = $('#go').disabled = false;
+}
+$('#build').onclick = build;
+$('#go').onclick = () => { show('export'); build(); };
+['#o-footer', '#o-quiz'].forEach(s => $(s).addEventListener('input', renderDeck));
+
+/* ---------- case form, steps, boot ---------- */
+function show(s) {
+  step = s; document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== s);
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.step === s));
+  if (s === 'story') renderStory(); if (s === 'clips') drawRedact();
+  try { history.replaceState(null, '', '#' + s); } catch {}
+}
+$('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.step); };
+FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); renderDeck(); }));
+$('#clearcase').onclick = () => { kase = Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])); story = null; store.set('case', kase); store.set('story', null); FIELDS.forEach(k => $('#f-' + k).value = kase[k]); renderDeck(); };
+
+kase = store.get('case') || {...SAMPLE};
+story = store.get('story');
+boxes = store.get('boxes') || CORNERS.map(b => ({...b}));
+FIELDS.forEach(k => $('#f-' + k).value = kase[k] || '');
+addSamples(); renderClips(); renderDeck();
+clips.forEach(refreshThumb);
+show(['case','clips','story','export'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'case');
+use('sample').then(s => { if (s) $('#ai').hidden = false; });
+}
+</script>
