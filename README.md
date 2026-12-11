@@ -1,4 +1,39 @@
-# pcideck — complex PCI case → teaching PowerPoint
+# PCI case deck
+
+Two ways to turn a complex PCI case into a teaching PowerPoint:
+
+| | Offline app (recommended) | Python command line |
+|---|---|---|
+| File | `dist/pci-case-deck-offline.html` | `python -m pcideck` |
+| Runs | double-click, Chrome or Edge | needs Python + ffmpeg |
+| Network | **none: blocked by the page itself** | none with `--no-ai` |
+| Reads | MJPEG/uncompressed AVI, MP4, JPEG/PNG | anything ffmpeg reads, incl. WMV3 |
+| AI writing | no | optional (`ANTHROPIC_API_KEY`) |
+
+## Offline app
+
+1. Copy `dist/pci-case-deck-offline.html` to the cath lab PC and double-click it.
+   The green "Offline · nothing leaves this computer" badge confirms it is the local build.
+2. **Case**: type the outline and learning points, paste the procedure report.
+3. **Clips**: drop the whole case at once. Clips sort by filename (series number), file time
+   or drop order; drag to fix. Tap a phase tag (Baseline, Wiring, Lesion prep, Stenting, IVUS,
+   Final) on each clip.
+4. **Story**: the report is split into sentences and matched to clips by phase cues and
+   order. Sentences that fit no tagged clip are shown as "Not placed". Move any with ↑ ↓.
+5. **Export**: the deck is saved to your downloads folder.
+
+**Why it is safe to use with patient media:** every library is inlined and the page carries a
+Content-Security-Policy with `connect-src 'none'` and no external sources, so the browser
+refuses any network request from it. IT can verify this by opening it with the network
+disconnected, or by watching the browser's network panel (it stays empty).
+
+Rebuild after changing `app/pci-case-deck.html`: `python tools/build_offline.py`.
+The same source is also published as a claude.ai artifact, where "Polish with Claude"
+is available; that version is **not** for identifiable material.
+
+---
+
+# Python command line: pcideck
 
 You drop the day's cath-lab exports (AVI/MP4 cines, JPEG stills) and a short
 `case.yaml` with your learning points into a folder. One command turns that

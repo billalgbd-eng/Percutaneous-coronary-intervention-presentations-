@@ -88,6 +88,19 @@ summary{cursor:pointer;font-weight:600;font-size:14px}
 .slide.title .bar{position:absolute;left:3.4cqw;top:21.5cqw;width:9cqw;height:.7cqw;background:var(--red)}
 .slide .play{position:absolute;left:4.4cqw;top:13.5cqw;font-size:1.6cqw;background:#e5484d;color:#fff;padding:.2cqw .8cqw;border-radius:.6cqw}
 .empty{grid-column:1/-1;color:var(--mute);font-size:14px}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.chip{border:1px solid var(--line);background:var(--field);border-radius:999px;padding:2px 10px;font-size:12.5px;cursor:pointer;min-height:28px;color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+select{background:var(--field);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:15px}
+.sortrow{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mute)}
+.sb{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--panel)}
+.sb img{width:72px;aspect-ratio:1;object-fit:contain;background:#000;border-radius:5px}
+.sb h4{margin:0;font-size:14px;font-weight:600}.sb h4 span{color:var(--mute);font-weight:400}
+.sent{display:flex;gap:6px;align-items:flex-start;font-size:13.5px;padding:4px 0;border-top:1px solid var(--line)}
+.sent:first-of-type{border-top:0}.sent p{margin:0;flex:1}
+.sent button{border:1px solid var(--line);background:var(--field);border-radius:5px;min-width:28px;min-height:28px;cursor:pointer;font-size:12px;color:var(--mute)}
+.sb.unplaced{grid-template-columns:1fr;border-style:dashed}
+.offline{font-size:12px;font-weight:600;color:var(--ok);border:1px solid currentColor;border-radius:999px;padding:2px 10px}
 @media(max-width:900px){main{grid-template-columns:1fr}#panel{border-right:0;order:2}#deck{order:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;border-bottom:1px solid var(--line)}#deck .slide{flex:0 0 min(78vw,360px);scroll-snap-align:start}.deckhead{display:none}#deck .empty{flex:0 0 100%}}
 @media(max-width:520px){#go{display:none}.clip{grid-template-columns:96px minmax(0,1fr)}.clip canvas{width:96px}.row2{grid-template-columns:1fr}header h1{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -98,6 +111,7 @@ summary{cursor:pointer;font-weight:600;font-size:14px}
   <nav id="tabs" aria-label="Steps">
     <button data-step="case">Case</button><button data-step="clips">Clips<b id="nclips"></b></button><button data-step="story">Story</button><button data-step="export">Export</button>
   </nav>
+  <span class="offline" id="offline" hidden>Offline · nothing leaves this computer</span>
   <span class="grow"></span>
   <button class="btn primary" id="go">Build deck</button>
 </header>
@@ -121,14 +135,16 @@ summary{cursor:pointer;font-weight:600;font-size:14px}
       <label for="f-equipment">Equipment</label><textarea id="f-equipment"></textarea>
       <label for="f-notes">Procedure notes</label><textarea id="f-notes"></textarea>
       <label for="f-outcome">Outcome</label><textarea id="f-outcome"></textarea>
+      <label for="f-report">Procedure report: paste it here and the Story step matches its sentences to your clips</label><textarea id="f-report" style="min-height:120px"></textarea>
       <label for="f-points">Learning points, one per line</label><textarea id="f-points" style="min-height:96px"></textarea>
       <p class="note">Your text is kept as a draft in this browser only. <button class="btn sm" id="clearcase">Clear case</button></p>
     </div>
 
     <div data-pane="clips" hidden>
       <h2>Clips</h2>
-      <p class="lede">Drop AVI or MP4 cines and JPEG/PNG stills. Drag to reorder. Click a thumbnail to play it; the slider sets the poster frame.</p>
+      <p class="lede">Drop the whole case at once: AVI or MP4 cines and JPEG/PNG stills. They're sorted automatically; drag to fix. Tap a phase tag on each clip so the report lands on the right slide. Click a thumbnail to play it; the slider sets the poster frame.</p>
       <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop files here</strong> or click to choose<br><span style="font-size:13px">AVI (MJPEG or uncompressed), MP4, MOV, WebM, JPEG, PNG</span></div>
+      <div class="sortrow"><label for="sortby" style="margin:0">Order</label><select id="sortby"><option value="name">By filename (series number)</option><option value="time">By file time</option><option value="dropped">As dropped</option><option value="manual">Manual</option></select></div>
       <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,video/*,image/*" hidden>
       <div id="cliplist"></div>
       <details id="redactbox" open>
@@ -141,11 +157,13 @@ summary{cursor:pointer;font-weight:600;font-size:14px}
 
     <div data-pane="story" hidden>
       <h2>Story</h2>
-      <p class="lede">Slide text built from your case. Claude can rewrite it into titles, bullets, speaker notes and a quiz. It receives your typed text only, never images.</p>
-      <button class="btn primary" id="ai" hidden>Write with Claude</button>
-      <button class="btn" id="mine">Use my words only</button>
+      <p class="lede" id="storylede">Your report is split into sentences and matched to the clips by phase tag and order. Move any sentence with ↑ ↓; slide text below follows the storyboard until you edit it.</p>
+      <button class="btn" id="rematch">Match report to clips</button>
+      <button class="btn primary" id="ai" hidden>Polish with Claude</button>
+      <button class="btn" id="mine">Reset slides to storyboard</button>
       <div class="status" id="aistatus"></div>
-      <div id="storyed"></div>
+      <div id="board"></div>
+      <details id="slidetext"><summary>Edit slide text</summary><div id="storyed"></div></details>
     </div>
 
     <div data-pane="export" hidden>
@@ -171,7 +189,7 @@ summary{cursor:pointer;font-weight:600;font-size:14px}
 const $ = s => document.querySelector(s);
 const use = name => window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FIELDS = ['title','subtitle','presenter','date','presentation','anatomy','strategy','equipment','notes','outcome','points'];
+const FIELDS = ['title','subtitle','presenter','date','presentation','anatomy','strategy','equipment','notes','outcome','report','points'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 
 const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade wire escalation fails', presenter:'Interventional Cardiology', date:today(),
@@ -181,9 +199,10 @@ const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade 
   equipment:'8F EBU 3.5 (LAD), 8F AL1 (RCA); Fielder XT, Gaia 2nd, Sion; Corsair Pro; RG3.',
   notes:'Gaia 2nd went subintimal at mid-RCA. Retrograde Sion crossed septal S1. Reverse CART with 3.0 NC balloon, externalised, IVUS-guided 3 DES.',
   outcome:'TIMI 3, no perforation, contrast 220 ml. Home next day.',
+  report:'Dual injection showed a proximal RCA CTO with a blunt stump and septal collaterals from the LAD. Antegrade Gaia 2nd on a Corsair Pro tracked subintimally at the mid-RCA. Retrograde Sion crossed septal S1 to the distal RCA and reverse CART was performed with a 3.0 NC balloon. The wire was externalised with an RG3. IVUS showed an MLA of 2.1 mm2 and guided three DES. Final angiography showed TIMI 3 flow with no perforation.',
   points:'Dual injection is mandatory to define the distal cap and collaterals.\nSet a time/contrast threshold for antegrade attempts and switch early.\nIn reverse CART, size the antegrade balloon on IVUS, not the angiogram.'};
 
-let kase = {}, clips = [], story = null, step = 'case', seq = 0;
+let kase = {}, clips = [], story = null, step = 'case', seq = 0, assign = {}, unplaced = [], moved = false;
 let boxes = [];
 const CORNERS = [{x:0,y:0,w:.36,h:.08},{x:.64,y:0,w:.36,h:.08}];
 const store = { get(k){ try { return JSON.parse(localStorage.getItem('pcideck:'+k)); } catch { return null; } },
@@ -314,7 +333,7 @@ async function addFiles(list) {
   if (clips.some(c => c.sample)) { clips = clips.filter(c => !c.sample); story = null; store.set('story', null); }
   for (const f of list) {
     const ext = f.name.split('.').pop().toLowerCase();
-    const c = {id: 'c' + (++seq), name: f.name, phase: '', caption: '', poster: 0, err: ''};
+    const c = {id: 'c' + (++seq), name: f.name, phase: '', caption: '', poster: 0, err: '', mtime: f.lastModified || 0, dropped: seq};
     try {
       if (ext === 'avi') {
         c.avi = parseAVI(await f.arrayBuffer());
@@ -334,12 +353,12 @@ async function addFiles(list) {
     renderClips();
     if (!c.err) await refreshThumb(c);
   }
-  drawRedact();
+  sortClips(); drawRedact();
 }
 function addSamples() {
   [['01_dual_injection.avi','Baseline','Dual injection: proximal RCA CTO, septal collaterals from LAD'],
-   ['02_antegrade_wire.avi','Antegrade','Gaia 2nd tracks subintimally at mid-RCA'],
-   ['03_final.avi','Result','Final result: TIMI 3, no perforation']].forEach(([name, phase, caption], k) => {
+   ['02_antegrade_wire.avi','Wiring','Gaia 2nd tracks subintimally at mid-RCA'],
+   ['03_final.avi','Final','Final result: TIMI 3, no perforation']].forEach(([name, phase, caption], k) => {
     clips.push({id: 'c' + (++seq), name, phase, caption, src: 'synth', kind: 'video', sample: true, seed: k * 97, tree: TREES[k], w: 512, h: 512, fps: 15, n: 60, poster: 33, label: 'Sample cine'});
   });
 }
@@ -356,6 +375,7 @@ function renderClips() {
       <div>
         <div class="meta"><span class="handle" title="Drag to reorder">⋮⋮</span><span class="name">${esc(c.name)}</span>${c.sample ? '<span class="tag">Sample</span>' : ''}</div>
         <div class="meta">${esc(c.label)} · ${fmt(c)}</div>
+        <div class="chips">${PHASES.map(([k, l]) => `<button class="chip" data-phase="${l}" aria-pressed="${c.phase === l}">${l}</button>`).join('')}</div>
         <input type="text" id="ph-${c.id}" data-k="phase" placeholder="Phase, e.g. Baseline" value="${esc(c.phase)}">
         <input type="text" id="cap-${c.id}" data-k="caption" placeholder="Your caption: what this shows" value="${esc(c.caption)}">
         ${c.kind === 'video' ? `<div class="scrub">Poster<input type="range" min="0" max="${c.n - 1}" value="${c.poster}" aria-label="Poster frame for ${esc(c.name)}"><span>${(c.poster / c.fps).toFixed(1)} s</span></div>` : ''}
@@ -367,7 +387,7 @@ function renderClips() {
 const clipOf = el => clips.find(c => c.id === el.closest('.clip')?.dataset.id);
 $('#cliplist').addEventListener('input', e => {
   const c = clipOf(e.target); if (!c) return;
-  if (e.target.dataset.k) { c[e.target.dataset.k] = e.target.value; renderDeck(); }
+  if (e.target.dataset.k) { c[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'phase') automatch(); renderDeck(); }
   if (e.target.type === 'range') {
     c.poster = +e.target.value; e.target.nextElementSibling.textContent = (c.poster / c.fps).toFixed(1) + ' s';
     clearTimeout(c.t); c.t = setTimeout(() => refreshThumb(c), 60);
@@ -375,9 +395,10 @@ $('#cliplist').addEventListener('input', e => {
 });
 $('#cliplist').addEventListener('click', async e => {
   const c = clipOf(e.target); if (!c) return;
+  if (e.target.dataset.phase) { c.phase = c.phase === e.target.dataset.phase ? '' : e.target.dataset.phase; automatch(); renderClips(); renderDeck(); return; }
   const act = e.target.dataset.act, i = clips.indexOf(c);
-  if (act === 'del') { clips.splice(i, 1); if (story) delete story.slides[c.id]; renderClips(); renderDeck(); drawRedact(); }
-  if (act === 'up' || act === 'down') { const j = act === 'up' ? i - 1 : i + 1; [clips[i], clips[j]] = [clips[j], clips[i]]; renderClips(); renderDeck(); }
+  if (act === 'del') { clips.splice(i, 1); if (story) delete story.slides[c.id]; moved = false; automatch(); renderClips(); renderDeck(); drawRedact(); }
+  if (act === 'up' || act === 'down') { const j = act === 'up' ? i - 1 : i + 1; [clips[i], clips[j]] = [clips[j], clips[i]]; $('#sortby').value = 'manual'; renderClips(); renderDeck(); }
   if (e.target.tagName === 'CANVAS' && c.kind === 'video') play(c, e.target);
 });
 async function play(c, el) {
@@ -395,6 +416,7 @@ $('#cliplist').addEventListener('dragend', e => { e.target.classList?.remove('dr
 $('#cliplist').addEventListener('dragover', e => { if (dragId) e.preventDefault(); });
 $('#cliplist').addEventListener('drop', e => {
   const to = clipOf(e.target); if (!dragId || !to) return; e.preventDefault(); e.stopPropagation();
+  $('#sortby').value = 'manual';
   const from = clips.findIndex(c => c.id === dragId), [m] = clips.splice(from, 1); clips.splice(clips.indexOf(to) + (from <= clips.indexOf(to) ? 1 : 0), 0, m);
   renderClips(); renderDeck();
 });
@@ -432,13 +454,71 @@ $('#noboxes').onclick = () => { boxes = []; boxesChanged(); };
     start = null; ghost.remove(); if (b.w > .02 && b.h > .015) { boxes.push(b); boxesChanged(); } });
 }
 
+/* ---------- ordering and report-to-clip matching (all local, rule-based) ---------- */
+const PHASES = [['pre','Baseline'],['wire','Wiring'],['prep','Lesion prep'],['stent','Stenting'],['ivus','IVUS'],['final','Final']];
+const CUES = {
+  pre: /\b(baseline|diagnostic|initial|dual injection|angiogra\w*|showed? an? |stenos\w*|occlu\w*|cto|lesion|calcif\w*|tortu\w*|thromb\w*|culprit|j-cto|medina|syntax)/i,
+  wire: /\b(wires?|wiring|gaia|fielder|sion|pilot|confianza|runthrough|hornet|microcatheter|corsair|finecross|turnpike|caravel|crossed?|crossing|knuckle|retrograde|antegrade|collateral\w*|cart|externali\w*|rg3|guide ?extension|guideliner|telescope)/i,
+  prep: /\b(balloon\w*|pre-?dilat\w*|nc |non-?compliant|cutting|scoring|wolverine|lithotripsy|ivl|shockwave|rota\w*|orbital|atherectomy|laser)/i,
+  stent: /\b(stent\w*|des|deploy\w*|implant\w*|post-?dilat\w*|kissing|pot|crush|culotte|t-?stent|tap|provisional|overlap\w*)/i,
+  ivus: /\b(ivus|oct|intravascular|imaging|mla|msa|expansion|apposition|calcium arc|plaque burden|eem|lumen area|mm2|mm²)/i,
+  final: /\b(final\w*|result|timi ?\d|post-?pci|no (residual|dissection|perforation)|good flow|complication\w*|perforation|tamponade|no-?reflow)/i};
+const phaseKey = c => (PHASES.find(([, l]) => l === c.phase) || [])[0] || Object.keys(CUES).find(k => CUES[k].test(c.phase || '')) || '';
+const sentences = s => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(x => x.trim()).filter(x => x.length > 3);   // 3.0 mm stays whole
+function sortClips() {
+  const by = $('#sortby').value, nat = (a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'});
+  if (by === 'name') clips.sort(nat);
+  if (by === 'time') clips.sort((a, b) => (a.mtime || 0) - (b.mtime || 0) || nat(a, b));
+  if (by === 'dropped') clips.sort((a, b) => (a.dropped || 0) - (b.dropped || 0));
+  automatch(); renderClips(); renderDeck();
+}
+$('#sortby').onchange = sortClips;
+function match() {            // monotonic alignment: report order follows clip order, cues pick the clip
+  const ss = sentences(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = [];
+  if (!ss.length || !cs.length) return 'none';
+  const tagged = cs.some(phaseKey);
+  if (!tagged) { ss.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / ss.length))].id].push(s)); return 'even'; }
+  const words = c => new Set(String(c.caption).toLowerCase().match(/[a-z0-9]{4,}/g) || []);
+  const hits = (re, s) => (s.match(new RegExp(re.source, 'gi')) || []).length;   // how strongly a sentence speaks to a phase
+  const score = (s, c) => { const k = phaseKey(c); let v = k ? Math.min(3, hits(CUES[k], s)) * 2 : 0;
+    const w = words(c); (s.toLowerCase().match(/[a-z0-9]{4,}/g) || []).forEach(x => { if (w.has(x)) v += .5; }); return v; };
+  const m = ss.length, n = cs.length, S = ss.map(s => cs.map(c => score(s, c)));
+  const D = Array.from({length: m + 1}, () => new Array(n).fill(-1e9)), B = Array.from({length: m + 1}, () => new Array(n).fill(0));
+  D[0].fill(0);
+  for (let j = 1; j <= m; j++) { let best = -1e9, arg = 0;
+    for (let i = 0; i < n; i++) { if (D[j - 1][i] > best) { best = D[j - 1][i]; arg = i; } D[j][i] = best + S[j - 1][i]; B[j][i] = arg; } }
+  let i = D[m].indexOf(Math.max(...D[m]));
+  for (let j = m; j >= 1; j--) { if (S[j - 1][i] > 0) assign[cs[i].id].unshift(ss[j - 1]); else unplaced.unshift(ss[j - 1]); i = B[j][i]; }
+  return 'cues';
+}
+const automatch = () => { if (!moved) { match(); if (step === 'story') renderBoard(); } };
+function renderBoard() {
+  const cs = usable();
+  if (!sentences(kase.report).length) { $('#board').innerHTML = '<p class="note">Paste the procedure report on the Case step to build the storyboard. Until then each slide uses its clip caption.</p>'; return; }
+  const sent = (s, where, k, i) => `<div class="sent"><p>${esc(s)}</p>${where === 'u' ? `<button data-mv="in" data-k="${k}" title="Put on first clip">→</button>` : `<button data-mv="up" data-c="${i}" data-k="${k}" ${i ? '' : 'disabled'} aria-label="Move to previous clip">↑</button><button data-mv="down" data-c="${i}" data-k="${k}" ${i < cs.length - 1 ? '' : 'disabled'} aria-label="Move to next clip">↓</button>`}<button data-mv="x" data-w="${where}" data-c="${i}" data-k="${k}" aria-label="Leave out">✕</button></div>`;
+  $('#board').innerHTML = (unplaced.length ? `<div class="sb unplaced"><div><h4>Not placed <span>· no clip with a matching tag</span></h4>${unplaced.map((s, k) => sent(s, 'u', k, -1)).join('')}</div></div>` : '') +
+    cs.map((c, i) => `<div class="sb"><img alt="" src="${c.thumb || ''}"><div><h4>${i + 1}. ${esc(c.phase || 'Untagged')} <span>· ${esc(c.caption || c.label)}</span></h4>${(assign[c.id] || []).map((s, k) => sent(s, 'c', k, i)).join('') || '<p class="note" style="margin:4px 0 0">No report sentences: the slide uses the caption.</p>'}</div></div>`).join('');
+}
+$('#board').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const cs = usable(), k = +b.dataset.k, i = +b.dataset.c, mv = b.dataset.mv;
+  if (mv === 'in') assign[cs[0].id].unshift(...unplaced.splice(k, 1));
+  else if (mv === 'x' && b.dataset.w === 'u') unplaced.splice(k, 1);
+  else { const [s] = assign[cs[i].id].splice(k, 1);
+    if (mv === 'up') assign[cs[i - 1].id].push(s); if (mv === 'down') assign[cs[i + 1].id].unshift(s); }
+  moved = true; renderBoard(); renderDeck(); if (!$('#slidetext').open) renderStory();
+});
+$('#rematch').onclick = () => { moved = false; const how = match(); story = null; store.set('story', null);
+  $('#aistatus').className = 'status'; $('#aistatus').textContent = how === 'even' ? 'No phase tags yet, so sentences were spread across the clips in order. Tag the clips on the Clips step and match again for a better fit.' : how === 'none' ? 'Nothing to match yet.' : 'Matched. Check each clip, then build.';
+  renderBoard(); renderStory(); renderDeck(); };
+
 /* ---------- story: template, Claude, editor ---------- */
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const usable = () => clips.filter(c => !c.err);
 function template() {
   return {deck_title: kase.title || 'Complex PCI case', subtitle: kase.subtitle || '',
     summary: ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
-    slides: Object.fromEntries(usable().map((c, i) => [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: c.caption ? [c.caption] : [], notes: c.caption}])),
+    slides: Object.fromEntries(usable().map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean);
+      return [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: all.slice(0, 4), notes: all.join(' ')}]; })),
     points: lines(kase.points).map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
 function current() {               // AI story where it exists, template for anything it doesn't cover
@@ -449,7 +529,7 @@ async function writeWithClaude() {
   const sample = await use('sample'); if (!sample) return;
   const st = $('#aistatus'); st.className = 'status'; st.textContent = 'Thinking… (usually 20–60 s)';
   $('#ai').disabled = true;
-  const cl = usable().map((c, i) => `${c.id}: ${c.kind}${c.kind === 'video' ? ` ${(c.n / c.fps).toFixed(1)} s` : ''}; phase: ${c.phase || '—'}; operator caption: ${c.caption || '—'}`).join('\n');
+  const cl = usable().map((c, i) => `${c.id}: ${c.kind}${c.kind === 'video' ? ` ${(c.n / c.fps).toFixed(1)} s` : ''}; phase: ${c.phase || '—'}; operator caption: ${c.caption || '—'}; report sentences for this clip: ${(assign[c.id] || []).join(' ') || '—'}`).join('\n');
   const input = `You are an interventional cardiology educator writing a teaching deck for cardiology trainees and cath lab staff from an operator's de-identified notes on a complex PCI case. UK English.
 
 Hard rules: the operator's notes and captions are the only source of clinical facts. Never invent lesion data, equipment, doses, pressures, complications or outcomes that are not stated. Where a caption is missing, write a neutral title and leave the bullets for the operator to fill rather than guessing what the clip shows. List anything you are unsure of in "flags".
@@ -486,7 +566,7 @@ Reply with JSON only, exactly this shape:
   }
   $('#ai').disabled = false;
 }
-$('#mine').onclick = () => { story = null; store.set('story', null); $('#aistatus').textContent = 'Using your words only.'; renderStory(); renderDeck(); };
+$('#mine').onclick = () => { story = null; store.set('story', null); $('#aistatus').textContent = 'Slides follow the storyboard again.'; renderStory(); renderDeck(); };
 $('#ai').onclick = writeWithClaude;
 function renderStory() {
   const s = current(), cs = usable();
@@ -624,9 +704,12 @@ async function build() {
     out = await finish(out, durs, $('#o-loop').checked);
     li.textContent = 'PowerPoint assembled'; li.className = 'done';
     const fname = `${(kase.date || today())}_${(s.deck_title || 'PCI case').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60)}.pptx`;
-    const dl = await use('downloads');
-    if (!dl) throw new Error("downloads aren't available in this view; open the page in claude.ai on a computer");
-    try { await dl.save({filename: fname, data: out}); st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB).`; }
+    const dl = window.claude ? await use('downloads') : null;
+    if (!dl && window.claude) throw new Error("downloads aren't available in this view; open the page in claude.ai on a computer");
+    if (!dl) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));
+      a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB) to your downloads folder.`; }
+    else try { await dl.save({filename: fname, data: out}); st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB).`; }
     catch (e) { st.className = 'status bad'; st.textContent = e.code === 'declined' ? 'Download cancelled. Press Build again to retry.' : `Couldn't save the file: ${e.message || e.code}`; }
   } catch (e) { st.className = 'status bad'; st.textContent = `Couldn't build: ${e.message || e}`; }
   btn.disabled = $('#go').disabled = false;
@@ -639,20 +722,21 @@ $('#go').onclick = () => { show('export'); build(); };
 function show(s) {
   step = s; document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== s);
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.step === s));
-  if (s === 'story') renderStory(); if (s === 'clips') drawRedact();
+  if (s === 'story') { if (usable().some(c => !assign[c.id])) match(); renderBoard(); renderStory(); } if (s === 'clips') drawRedact();
   try { history.replaceState(null, '', '#' + s); } catch {}
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.step); };
-FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); renderDeck(); }));
+FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); if (k === 'report') { moved = false; automatch(); } renderDeck(); }));
 $('#clearcase').onclick = () => { kase = Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])); story = null; store.set('case', kase); store.set('story', null); FIELDS.forEach(k => $('#f-' + k).value = kase[k]); renderDeck(); };
 
 kase = store.get('case') || {...SAMPLE};
 story = store.get('story');
 boxes = store.get('boxes') || CORNERS.map(b => ({...b}));
 FIELDS.forEach(k => $('#f-' + k).value = kase[k] || '');
-addSamples(); renderClips(); renderDeck();
+addSamples(); match(); renderClips(); renderDeck();
 clips.forEach(refreshThumb);
 show(['case','clips','story','export'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'case');
+if (!window.claude) $('#offline').hidden = false;
 use('sample').then(s => { if (s) $('#ai').hidden = false; });
 }
 </script>
