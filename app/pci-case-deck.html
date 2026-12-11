@@ -222,7 +222,7 @@ function parseAVI(buf) {
   const tag = (b.comp ? b.compcc : info.handler).toUpperCase();
   if (b.comp === 0) info.codec = 'raw';
   else if (['MJPG','AVRN','DMB1','JPEG','MJPA'].includes(tag)) info.codec = 'mjpeg';
-  else throw new Error(`uses the ${tag.trim() || 'unknown'} codec, which a browser can't read. Export as MJPEG AVI or MP4 instead`);
+  else throw new Error(`uses the ${tag.trim() || 'unknown'} codec${/^WMV|^VC1/.test(tag) ? ' (Windows Media Video)' : ''}, which a browser can't read. Re-export this run as MJPEG AVI or MP4`);
   if (info.codec === 'raw' && ![8, 24, 32].includes(b.bits)) throw new Error(`uncompressed ${b.bits}-bit AVI isn't supported`);
   return info;
 }
@@ -438,7 +438,7 @@ const usable = () => clips.filter(c => !c.err);
 function template() {
   return {deck_title: kase.title || 'Complex PCI case', subtitle: kase.subtitle || '',
     summary: ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
-    slides: Object.fromEntries(usable().map(c => [c.id, {title: c.phase || c.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), bullets: c.caption ? [c.caption] : [], notes: c.caption}])),
+    slides: Object.fromEntries(usable().map((c, i) => [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: c.caption ? [c.caption] : [], notes: c.caption}])),
     points: lines(kase.points).map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
 function current() {               // AI story where it exists, template for anything it doesn't cover
