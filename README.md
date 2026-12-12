@@ -7,7 +7,7 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
 | File | `dist/pci-case-deck-offline.html` | `python -m pcideck` |
 | Runs | double-click, Chrome or Edge | needs Python + ffmpeg |
 | Network | **none: blocked by the page itself** | none with `--no-ai` |
-| Reads | MJPEG/uncompressed AVI, MP4, JPEG/PNG | anything ffmpeg reads, incl. WMV3 |
+| Reads | MJPEG/uncompressed AVI, MP4, JPEG/PNG, TIFF (8/16-bit; multi-frame TIFF plays as a cine at 15 fps) | anything ffmpeg reads, incl. WMV3 |
 | AI writing | no | optional (`ANTHROPIC_API_KEY`) |
 
 ## Offline app

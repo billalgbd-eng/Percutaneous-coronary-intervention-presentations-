@@ -162,10 +162,10 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
     <div data-pane="clips" hidden>
       <h2>Clips</h2>
       <p class="lede">Drop the whole case at once: AVI or MP4 cines and JPEG/PNG stills. They're sorted automatically; drag to fix. Tap a phase tag on each clip so the report lands on the right slide. Click a thumbnail to play it; the slider sets the poster frame.</p>
-      <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop files here</strong> or click to choose<br><span style="font-size:13px">AVI (MJPEG or uncompressed), MP4, MOV, WebM, JPEG, PNG</span></div>
+      <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop files here</strong> or click to choose<br><span style="font-size:13px">AVI (MJPEG or uncompressed), MP4, MOV, WebM, JPEG, PNG, TIFF (single or multi-frame)</span></div>
       <div class="sortrow"><label for="sortby" style="margin:0">Order</label><select id="sortby"><option value="name">By filename (series number)</option><option value="time">By file time</option><option value="dropped">As dropped</option><option value="manual">Manual</option></select></div>
       <div class="status" id="ordercheck"></div>
-      <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,video/*,image/*" hidden>
+      <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,.tif,.tiff,video/*,image/*" hidden>
       <div id="cliplist"></div>
       <details id="redactbox" open>
         <summary>Hide burned-in text</summary>
@@ -213,6 +213,8 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -287,6 +289,42 @@ function fixJpeg(f) {             // many AVI MJPEG frames omit the Huffman tabl
   out.set(f.subarray(0, 2)); out.set(STD_DHT, 2); out.set(f.subarray(2), 2 + STD_DHT.length);
   return out;
 }
+/* TIFF: Chrome and Edge can't show TIFF, so decode it here. One page = still; several same-size pages = cine. */
+const TIFF_FPS = 15;                 // TIFF stores no frame rate; cine exports are usually 7.5–30 fps
+function tiffOpen(buf) {
+  if (typeof UTIF === 'undefined') throw new Error('the TIFF reader did not load');
+  let ifds; try { ifds = UTIF.decode(buf); } catch (e) { throw new Error("this isn't a readable TIFF"); }
+  const full = ifds.filter(p => p.t256 && p.t257 && !(p.t254 && (p.t254[0] & 1)));   // drop reduced-size preview pages
+  if (!full.length) throw new Error('this TIFF has no image pages');
+  const w = full[0].t256[0], h = full[0].t257[0];
+  const t = {buf, ifds, pages: full.filter(p => p.t256[0] === w && p.t257[0] === h), w, h};
+  tiffFrame(t, 0);                   // fail now, with a clear message, if the compression is unsupported
+  return t;
+}
+function tiffFrame(t, i) {
+  const p = t.pages[i];
+  if (p.pi0 == null) p.pi0 = p.t262 ? p.t262[0] : 1;     // UTIF rewrites t262 (YCbCr → RGB) after decoding; keep the original
+  rgbJpeg = !!(p.t259 && p.t259[0] === 7 && p.pi0 === 2 && p.t277 && p.t277[0] === 3);
+  try { UTIF.decodeImage(t.buf, p, t.ifds); } catch (e) { throw new Error("this TIFF uses a compression the app can't read; export as uncompressed, LZW or JPEG TIFF"); }
+  const w = p.width, h = p.height, bps = p.t258 ? p.t258[0] : 1, spp = p.t277 ? p.t277[0] : 1, inv = p.t262 && p.t262[0] === 0;
+  let rgba;
+  if (bps === 16 && spp === 1) {     // 10–16-bit greyscale (X-ray/IVUS): window to the 0.5–99.5 % range so 12-bit data isn't near-black
+    const v = new Uint16Array(p.data.buffer, p.data.byteOffset, w * h), hist = new Uint32Array(65536);
+    for (let k = 0; k < v.length; k += 7) hist[v[k]]++;
+    const tot = Math.ceil(v.length / 7); let lo = 0, hi = 65535, acc = 0;
+    for (let k = 0; k < 65536; k++) { acc += hist[k]; if (acc >= tot * .005) { lo = k; break; } }
+    acc = 0; for (let k = 65535; k >= 0; k--) { acc += hist[k]; if (acc >= tot * .005) { hi = k; break; } }
+    const sc = 255 / Math.max(1, hi - lo); rgba = new Uint8ClampedArray(w * h * 4);
+    for (let k = 0; k < w * h; k++) { let g = (v[k] - lo) * sc; if (inv) g = 255 - g; rgba[4 * k] = rgba[4 * k + 1] = rgba[4 * k + 2] = g; rgba[4 * k + 3] = 255; }
+  } else rgba = new Uint8ClampedArray(UTIF.toRGBA8(p).buffer);
+  delete p.data;                     // keep only the encoded file in memory
+  return new ImageData(rgba, w, h);
+}
+// JPEG-in-TIFF marked RGB (not YCbCr) would otherwise be colour-converted a second time. UTIF 3.1.0's bundled decoder
+// (minified pdf.js JpegImage) keeps colorTransform in .B and the Adobe marker in .A; 0 = leave the components as RGB.
+let rgbJpeg = false;
+if (typeof UTIF !== 'undefined') { const gd = UTIF.JpegDecoder.prototype.getData;
+  UTIF.JpegDecoder.prototype.getData = function (...a) { if (rgbJpeg && this.i === 3 && !this.A) this.B = 0; return gd.apply(this, a); }; }
 function rawToImageData(info, f) {
   const {w, h, bits} = info.bih, W = Math.abs(w), H = Math.abs(h), bpp = bits / 8;
   const stride = ((W * bits + 31) >> 5) * 4, out = new ImageData(W, H), d = out.data, pal = info.palette;
@@ -310,6 +348,7 @@ async function frameOf(c, i) {
   if (c.src === 'avi' && c.avi.codec === 'mjpeg') img = await createImageBitmap(new Blob([fixJpeg(c.avi.frames[i])], {type: 'image/jpeg'}));
   else if (c.src === 'avi') img = await createImageBitmap(rawToImageData(c.avi, c.avi.frames[i]));
   else if (c.src === 'video') img = await seek(c, i / c.fps);
+  else if (c.src === 'tiff') img = await createImageBitmap(tiffFrame(c.tif, i));
   else if (c.src === 'image') img = c.img;
   else img = synth(c, i);
   c.cache = {i, img: img};
@@ -380,6 +419,10 @@ async function addFiles(list) {
         const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(f);
         await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("the browser can't decode this video")); });
         Object.assign(c, {src: 'video', kind: 'video', video: v, w: v.videoWidth, h: v.videoHeight, fps: 25, n: Math.max(1, Math.floor(v.duration * 25)), label: ext.toUpperCase()});
+      } else if (['tif','tiff'].includes(ext) || f.type === 'image/tiff') {
+        c.tif = tiffOpen(await f.arrayBuffer()); const n = c.tif.pages.length;
+        Object.assign(c, n > 1 ? {src: 'tiff', kind: 'video', w: c.tif.w, h: c.tif.h, fps: TIFF_FPS, n, label: `TIFF · ${n} frames, ${TIFF_FPS} fps assumed`}
+                               : {src: 'tiff', kind: 'image', w: c.tif.w, h: c.tif.h, n: 1, label: 'Still · TIFF'});
       } else if (f.type.startsWith('image') || ['jpg','jpeg','png'].includes(ext)) {
         const img = await createImageBitmap(f);
         Object.assign(c, {src: 'image', kind: 'image', img, w: img.width, h: img.height, n: 1, label: 'Still'});

@@ -25,6 +25,8 @@ LIBS = {
     "jszip.min.js": "jszip.min.js",
     "pptxgen.bundle.js": "pptxgen.bundle.js",
     "mp4-muxer.js": "mp4-muxer.js",
+    "pako_inflate.min.js": "pako_inflate.min.js",
+    "UTIF.js": "UTIF.js",
 }
 
 
