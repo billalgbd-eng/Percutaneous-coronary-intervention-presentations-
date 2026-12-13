@@ -15,9 +15,24 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
 1. Copy `dist/pci-case-deck-offline.html` to the cath lab PC and double-click it.
    The green "Offline · nothing leaves this computer" badge confirms it is the local build.
 2. **Case**: type the outline and learning points, paste the procedure report.
-3. **Clips**: drop the whole case at once. Clips sort by filename (series number), file time
-   or drop order; drag to fix. Tap a phase tag (Baseline, Wiring, Lesion prep, Stenting, IVUS,
-   Final) on each clip.
+3. **Clips**: press **Choose case folder** (or drop the folder). Name the files with a number
+   and a few words and the app orders, tags and captions them for you:
+
+   | Filename | Order | Phase | Caption |
+   |---|---|---|---|
+   | `01 pre-angio LCA.avi` | 1 | Baseline | Pre-angio LCA |
+   | `05 ballooning pre-stent LCx.avi` | 5 | Lesion prep | Ballooning pre-stent LCx |
+   | `09 stent 1 positioning.avi` | 9 | Stenting | Stent 1 positioning |
+   | `11 post-dilatation POT.avi` | 11 | Stenting | Post-dilatation POT |
+   | `13 IVUS run post.tif` | 13 | IVUS | IVUS run post |
+   | `14 final LCx OM1.avi` | 14 | Final | Final LCx OM1 |
+
+   Keywords: *pre-angio, baseline, diagnostic* → Baseline · *wire, wiring, crossing, retrograde* →
+   Wiring · *pre-stent, predilatation, balloon, cutting, scoring, IVL, rota* → Lesion prep ·
+   *stent, positioning, deployed, DEB/DCB, post-dilatation, POT, kissing* → Stenting · *IVUS, OCT* →
+   IVUS · *final, result, post-angio* → Final. A single `.txt` file in the folder is loaded as the
+   report. A name that might contain a patient name or number (unknown capitals, long numbers,
+   dates) is not used as a caption. Tap a tag or drag to fix anything.
 4. **Story**: the report is split into sentences and matched to clips in order, using
    section headings ("Baseline … findings", "IVUS", "Final"), phase words, vessels (LAD, LCx,
    OM, RCA …) and the words in your clip captions. A 3–5 word caption per clip ("Xience LCx and
