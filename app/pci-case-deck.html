@@ -198,6 +198,12 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
         <p class="note">Dictate or type straight into this box. Say <b>"slide 5"</b> (your file number) or <b>"next slide"</b> to move on, <b>"case slide"</b> for the opening summary and <b>"learning points"</b> for the take-home slide. On a slide, a short first sentence becomes its title; <b>"title …"</b>, <b>"difficulty …"</b>, <b>"why …"</b> and <b>"learning point …"</b> label a line. Say <b>"new line"</b> or <b>"full stop"</b> between points. Dictated text replaces the report sentences on that slide; the report moves to the speaker notes.</p>
         <p class="note" style="color:var(--red)">Use dictation that runs on this computer (Dragon installed locally, or Windows Voice access). Don't use online dictation: it sends your voice to a server.</p>
         <textarea id="f-dictation" style="min-height:150px" placeholder="Slide 1. Diagnostic angiogram. Ostial LAD occlusion, true CTO. Severe LCx OM1 bifurcation disease. Next slide. Wiring. Sion Blue into LCx and OM1. Difficulty: plaque shift into OM1 after stenting. Learning point: protect the side branch in a true bifurcation. Learning points. IVUS sizing changed the strategy."></textarea>
+        <div id="speech" hidden style="margin-top:10px">
+          <p class="note" style="margin:0"><b>Voice note</b>: speak through the case in your own words, in order; the app transcribes it on this computer (offline Whisper) and places each sentence on the right slide. <span id="sp-state"></span></p>
+          <p style="margin:8px 0 0"><button class="btn sm" id="sp-rec" disabled>● Record</button> <button class="btn sm" id="sp-file" disabled>Transcribe a voice note file</button> <button class="btn sm" id="sp-load">Load speech pack</button></p>
+          <input type="file" id="sp-packfile" accept=".bin" hidden><input type="file" id="sp-audio" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.webm,.wma" hidden>
+          <div class="status" id="sp-status"></div>
+        </div>
         <div class="status" id="dictstatus"></div>
       </details>
       <div id="board"></div>
@@ -625,7 +631,7 @@ const WEAK = {prep: /\b(balloons?|nc|non-?compliant)\b/gi, pre: /\b(angiogra\w*|
 const PHASEWORD = {pre: /baseline|diagnos|^pre\b/i, wire: /wir|cross/i, prep: /prep|cutting|ivl|rota|lithotr/i, stent: /stent|deb|dcb|pot|kiss/i, ivus: /ivus|oct|imaging/i, final: /final|result/i};
 const phaseKey = c => (PHASES.find(([, l]) => l === c.phase) || [])[0] || Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(c.phase || '')) || '';
 const VESSELS = [[/\b(lms|lmca|lm|left main)\b/gi, 'LM'], [/\b(lad|left anterior descending)\b/gi, 'LAD'], [/\b(lcx|cx|circumflex|circ)\b/gi, 'LCX'],
-  [/\b(om\d?|obtuse marginal)\b/gi, 'OM'], [/\b(rca|right coronary)\b/gi, 'RCA'], [/\b(d\d|diagonal)\b/gi, 'D'], [/\b(pda|plv)\b/gi, 'PDA'], [/\b(ramus)\b/gi, 'RI'], [/\b(lima|rima|svg|graft)\b/gi, 'GRAFT']];
+  [/\b(om\d?|obtuse marginal)\b/gi, 'OM'], [/\b(rca|right coronary)\b|\bthe right(?= (?:shows?|showed|injection|was|is|has|gives?|gave|fills?|filled|system))/gi, 'RCA'], [/\b(d\d|diagonal)\b/gi, 'D'], [/\b(pda|plv)\b/gi, 'PDA'], [/\b(ramus)\b/gi, 'RI'], [/\b(lima|rima|svg|graft)\b/gi, 'GRAFT']];
 const vessels = s => new Set(VESSELS.filter(([re]) => (re.lastIndex = 0, re.test(s))).map(([, v]) => v));
 const count = (re, s) => (String(s).match(re) || []).length;
 // Possible identifiers: dates, long numbers, titles before a name, runs of capitalised words
@@ -666,10 +672,7 @@ const ABBR = {msa: 'minimal stent area', mla: 'minimal lumen area', deb: 'drug-e
   kbi: 'kissing balloon', nc: 'non-compliant', cto: 'chronic total occlusion', des: 'drug-eluting stent', ivl: 'intravascular lithotripsy'};
 const expand = t => String(t || '').replace(/\b[A-Za-z]{2,3}\b/g, w => ABBR[w.toLowerCase()] ? `${w} ${ABBR[w.toLowerCase()]}` : w);
 const wordsOf = t => (String(t || '').toLowerCase().replace(/dilatation/g, 'dilation').replace(/\b(pre|post) ?dil\b/g, '$1 dilation').replace(/-/g, ' ').match(/[a-z0-9]{3,}/g) || []).filter(w => !STOP.has(w) && !vessels(w).size);   // vessels score separately
-function match() {            // monotonic alignment: report order follows clip order; headings, cues and vessels pick the clip
-  const {items, skipped} = parseReport(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = []; left = skipped.map(x => x.text);
-  if (!items.length || !cs.length) return 'none';
-  if (!cs.some(phaseKey)) { items.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / items.length))].id].push(s.text)); return 'even'; }
+function align(items, cs) {      // monotonic alignment of items onto clips → clip index per item (−1 = no fit)
   const cv = cs.map(c => vessels(`${c.caption} ${c.phase}`)), words = cs.map(c => new Set(wordsOf(expand(c.caption))));
   const score = (it, i) => { const k = phaseKey(cs[i]); if (!k) return 0;
     let v = Math.min(8, 2 * count(STRONG[k], it.text) + .5 * count(WEAK[k] || /$^/g, it.text)) + (it.head === k ? 6 : 0);
@@ -687,11 +690,18 @@ function match() {            // monotonic alignment: report order follows clip 
       if (stay >= best) { D[j][i] = stay + s; B[j][i] = i; } else { D[j][i] = best + s; B[j][i] = arg; }
       if (D[j - 1][i] > best) { best = D[j - 1][i]; arg = i; } } }
   let i = D[m].indexOf(Math.max(...D[m]));
-  const at = new Array(m).fill(-1);
+  const at = new Array(m).fill(-1); if (!m || !n) return at;
   for (let j = m; j >= 1; j--) { if (S[j - 1][i] > 0) at[j - 1] = i; i = B[j][i]; }
   for (let j = 0; j < m; j++) if (at[j] < 0 && items[j].grp != null) {      // a clause with no cue of its own stays with its sentence
     const sib = items.map((x, k) => k).filter(k => items[k].grp === items[j].grp && at[k] >= 0).sort((a, b) => Math.abs(a - j) - Math.abs(b - j))[0];
     if (sib != null) at[j] = at[sib]; }
+  return at;
+}
+function match() {            // monotonic alignment: report order follows clip order; headings, cues and vessels pick the clip
+  const {items, skipped} = parseReport(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = []; left = skipped.map(x => x.text);
+  if (!items.length || !cs.length) return 'none';
+  if (!cs.some(phaseKey)) { items.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / items.length))].id].push(s.text)); return 'even'; }
+  const at = align(items, cs);
   items.forEach((x, j) => at[j] >= 0 ? assign[cs[at[j]].id].push(x.text) : unplaced.push(x.text));
   return 'cues';
 }
@@ -732,9 +742,46 @@ const MARK = new RegExp(`\\b(?:(?:slide|clip|run|file)\\s+(?:number\\s+)?(${NUMR
 const LABELS = [[/^(?:title)\s*[:,.-]?\s*/i, 'title'], [/^(?:learning point|lesson|take[- ]home|key point)\s*[:,.-]?\s*/i, 'point'],
   [/^(?:difficulty|difficulties|challenge|problem|pitfall|complication|issue)\s*[:,.-]?\s*/i, 'Challenge'], [/^(?:why|rationale|reason)\s*[:,.-]?\s*/i, 'Why']];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+/* free speech: no "slide 5" needed. Spoken-term fixes, filler removal, then each sentence is sorted
+   (case summary / learning point / challenge / why / plain) and placed on a clip in spoken order */
+const TERMS = [[/\b(?:scion|zion|sian|sion) blue\b/gi, 'Sion Blue'], [/\bsion\b/gi, 'Sion'], [/\b(?:filder|fielder|fielding|fielders)\b/gi, 'Fielder'],
+  [/\bx\.? ?t\.? ?(a|r|y)\b/gi, (m, l) => 'XT' + l.toUpperCase()], [/\b(?:i\.? ?v\.? ?u\.? ?s|ivas|ivis|ivus|eye ?vus|i'?ve us)\b/gi, 'IVUS'],
+  [/\bo\.? ?c\.? ?t\b/gi, 'OCT'], [/\bl\.? ?a\.? ?d\b/gi, 'LAD'], [/\b(?:l\.? ?c\.? ?x|lcx|el cx|circ(?:umflex)?)\b/gi, m => /circ/i.test(m) ? m : 'LCx'],
+  [/\b(?:o\.? ?m|om)[ -]?(one|1|two|2|three|3)\b/gi, (m, n) => 'OM' + ({one: 1, two: 2, three: 3}[n.toLowerCase()] || n)], [/\br\.? ?c\.? ?a\b/gi, 'RCA'],
+  [/\bc\.? ?t\.? ?o\b/gi, 'CTO'], [/\bp\.? ?o\.? ?t\b/gi, 'POT'], [/\bn\.? ?c\b(?= balloon)/gi, 'NC'], [/\be\.? ?b\.? ?u\b/gi, 'EBU'],
+  [/\btimi (?:three|3)\b/gi, 'TIMI 3'], [/\b(?:science|xiance|zience) stent\b/gi, 'Xience stent'], [/\bguide ?liner\b/gi, 'GuideLiner'],
+  [/\b(?:d\.? ?e\.? ?b|deb)\b/gi, 'DEB'], [/\b(?:d\.? ?c\.? ?b)\b/gi, 'DCB'], [/\bnon[- ]?compliant\b/gi, 'non-compliant'], [/\bmilli ?metres? squared|square millimet(?:re|er)s?\b/gi, 'mm²']];
+const fixTerms = t => TERMS.reduce((x, [re, to]) => x.replace(re, to), String(t || ''));
+const FILLER = /(?:^|\s)(?:um+|uh+|erm+|er|you know|i mean|sort of|kind of|basically|okay so|ok so|so yeah|right so|alright so|and so)\b[,.]?(?=\s|$)/gi;
+const CASEWORDS = /\b(\d+[- ]?year[- ]?old|year old|gentleman|lady|man|woman|male|female|presented|presenting|presentation|history|background|angina|breathless\w*|dyspno?ea|nstemi|stemi|acute coronary|diabet\w*|hypertens\w*|smoker|ejection fraction|lv function|stress (?:test|echo|perfusion)|perfusion|heart team|referred|symptom\w*|isch(?:a)?emi\w*)\b/i;
+const PROCWORDS = /\b(wire\w*|wiring|balloon\w*|stent\w*|ivus|oct|guide|catheter|sheath|access|radial|femoral|injection|angiogra\w*|lesion|occlu\w*|cto|kiss\w*|pot|dilat\w*|deploy\w*|cross\w*|run|shot)\b/i;
+const POINTWORDS = /\b(learning point|lesson|take[- ]home|key (?:point|message|lesson)|(?:main|key|important) thing|teaching point|remember to|always|never|make sure|don'?t forget)\b/i;
+const CHALLWORDS = /\b(difficult\w*|challeng\w*|problem\w*|struggl\w*|tricky|couldn'?t|could not|failed|unable|complication\w*|dissection|perforat\w*|no[- ]reflow|slow flow|plaque shift|lost (?:the|our) (?:wire|access|branch)|issue)\b/i;
+function autoPlace(units, cs, out) {
+  const items = [], kinds = []; let caseOpen = true;
+  units = units.flatMap(u => u.split(/,?\s+(?=(?:and then|then we|after that|after which|next we|following that)\b)/i));   // fast speech runs steps together
+  for (let u of units) {
+    u = u.replace(FILLER, ' ').replace(/\s+/g, ' ').trim().replace(/^[,.;:\s]+/, '');
+    for (let k = 0; k < 3; k++) u = u.replace(/^(?:so|and|then|okay|ok|well|now|right|but)\b[,]?\s+/i, '');   // spoken lead-ins
+    u = cap(u); if (u.split(/\s+/).length < 2) continue;
+    const isCase = CASEWORDS.test(u), isProc = PROCWORDS.test(u);
+    if (caseOpen && (isCase || !isProc) && !POINTWORDS.test(u)) { out.summary.push(u); continue; }
+    caseOpen = false;
+    if (POINTWORDS.test(u)) { out.points.push(cap(u.replace(/^(?:so |and )?(?:the |a |my )?(?:main |key |big |important )?(?:learning point|lesson|take[- ]home(?: message| point)?|teaching point|key message|thing to (?:learn|remember))s?(?: here| from this(?: case)?)?(?: is| was)?(?: that)?[,:]?\s*/i, ''))); continue; }
+    const why = u.match(/^(?:because(?! of (?:that|this|it))|the reason (?:was|is)(?: that)?|we did (?:this|that) because|this (?:is|was) because)\s+(.+)/i);
+    items.push({text: why ? 'Why: ' + cap(why[1]) : CHALLWORDS.test(u) ? 'Challenge: ' + u : u, head: null, grp: null}); kinds.push('slide');
+  }
+  if (!items.length || !cs.length) return;
+  let at = cs.some(phaseKey) ? align(items, cs) : items.map((_, j) => Math.min(cs.length - 1, Math.floor(j * cs.length / items.length)));
+  for (let j = 0; j < at.length; j++) if (at[j] < 0) {          // no cue of its own: it carries on from what was said just before
+    let k = j - 1; while (k >= 0 && at[k] < 0) k--; if (k >= 0) { at[j] = at[k]; continue; }
+    k = j + 1; while (k < at.length && at[k] < 0) k++; at[j] = k < at.length ? at[k] : 0; }
+  items.forEach((it, j) => { const id = cs[at[j]].id, sl = out.slides[id] || (out.slides[id] = {title: '', bullets: [], text: []});
+    sl.bullets.push(it.text); sl.text.push(it.text.replace(/([^.!?])$/, '$1.')); out.auto++; });
+}
 function parseDictation(text, cs) {
-  const out = {slides: {}, summary: [], points: [], issues: [], before: ''};
-  text = String(text || '').replace(/\b(?:full stop|period)\b/gi, '.').replace(/\b(?:new line|new paragraph|next point|bullet point|bullet)\b[.,]?/gi, '\n').replace(/\s+\bcomma\b/gi, ',');
+  const out = {slides: {}, summary: [], points: [], issues: [], before: '', auto: 0};
+  text = fixTerms(text).replace(/\b(?:full stop|period)\b/gi, '.').replace(/\b(?:new line|new paragraph|next point|bullet point|bullet)\b[.,]?/gi, '\n').replace(/\s+\bcomma\b/gi, ',');
   if (!text.trim()) return out;
   const byNum = cs.some(c => c.num != null), find = n => byNum ? cs.findIndex(c => c.num === n) : n - 1;
   let target = null, idx = -1, last = 0, m; const segs = [];
@@ -749,7 +796,7 @@ function parseDictation(text, cs) {
   for (const [t, seg] of segs) {
     const units = seg.split(/\n+/).flatMap(l => l.split(/(?<=[.!?])\s+(?=[A-Za-z0-9(])/)).map(u => u.trim().replace(/^[.,;:\s]+/, '').replace(/\s*\.$/, '')).filter(u => u.length > 1);
     if (!units.length) continue;
-    if (t === null) { out.before = units.join('. '); continue; } if (t === 'none') continue;
+    if (t === null) { autoPlace(units, cs, out); continue; } if (t === 'none') continue;
     if (t === 'points') { units.forEach(u => out.points.push(cap(u.replace(LABELS[1][0], '')))); continue; }
     if (t === 'case') { units.forEach(u => out.summary.push(cap(u))); continue; }
     const sl = out.slides[t] || (out.slides[t] = {title: '', bullets: [], text: []});
@@ -775,16 +822,131 @@ function template() {
       return [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: all.slice(0, 4), notes: all.join(' ')}]; })),
     points: [...typed, ...d.points.filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
+/* ---------- offline speech: Whisper in a worker, from a hash-checked local pack ---------- */
+const SPEECH_SHA = '__SPEECH_SHA__';   // filled in by tools/build_offline.py
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('pcideck', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const idbGet = async k => { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch { return null; } };
+const idbPut = async (k, v) => { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); return true; } catch { return false; } };
+let pack = null, sworker = null, sready = null, sbusy = false, rec = null;
+const spSay = (t, bad) => { const el = $('#sp-status'); el.className = 'status' + (bad ? ' bad' : ''); el.textContent = t; };
+async function sha256(blob) { const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function openPack(blob) {       // nothing in the pack runs unless the whole file matches the checksum built into this app
+  if (await sha256(blob) !== SPEECH_SHA) throw new Error("this isn't the speech pack made for this version of the app (its checksum doesn't match). Use the pci-speech-pack.bin that came with this app.");
+  const head = new Uint8Array(await blob.slice(0, 19).arrayBuffer());
+  const n = Number(new DataView(head.buffer).getBigUint64(11, true)), hdr = JSON.parse(await blob.slice(19, 19 + n).text()), base = 19 + n, files = {};
+  hdr.files.forEach(f => files[f.name] = {blob: blob.slice(base + f.offset, base + f.offset + f.size), gzip: f.gzip});
+  return files;
+}
+const unzip = f => f.gzip ? new Response(f.blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob() : Promise.resolve(f.blob);
+function speechUI() {
+  $('#speech').hidden = !!window.claude;              // the offline app only
+  $('#sp-file').disabled = $('#sp-rec').disabled = !pack || sbusy; $('#sp-load').disabled = sbusy;
+  $('#sp-state').textContent = pack ? '' : 'First load the speech pack (pci-speech-pack.bin) once; this browser keeps it after that.';
+  $('#sp-load').textContent = pack ? 'Replace speech pack' : 'Load speech pack';
+}
+const WORKER_SRC = `
+let pipe;
+self.onmessage = async ({data: m}) => {
+  try {
+    if (m.type === 'init') {
+      const T = await import(URL.createObjectURL(m.lib)), env = T.env;
+      env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '/pack/';   // a miss would only try a local path, which the page's security policy blocks anyway env.useBrowserCache = false; env.useFSCache = false;
+      env.useCustomCache = true;     // every model file comes from the pack in memory; nothing is fetched
+      env.customCache = {match: async key => { key = String(key && key.url || key); const k = Object.keys(m.files).find(f => key.endsWith('/' + f)); return k ? new Response(m.files[k]) : undefined; }, put: async () => {}};
+      const w = env.backends.onnx.wasm; w.wasmPaths = {mjs: URL.createObjectURL(m.mjs)}; w.wasmBinary = m.wasm; w.numThreads = 1; w.proxy = false;   // runtime from the pack, never a CDN
+      pipe = await T.pipeline('automatic-speech-recognition', 'whisper-base.en', {dtype: 'q8', device: 'wasm'});
+      postMessage({type: 'ready'});
+    } else if (m.type === 'run') {
+      const out = await pipe(m.audio);
+      postMessage({type: 'text', id: m.id, text: out.text});
+    }
+  } catch (e) { postMessage({type: 'error', id: m.id, message: String(e && e.message || e)}); }
+};`;
+function startWorker() {
+  if (sready) return sready;
+  sready = (async () => {
+    spSay('Starting the speech engine (first time: up to a minute)…');
+    const lib = await unzip(pack['transformers.min.js']), mjs = await unzip(pack['ort.mjs']), wasm = await (await unzip(pack['ort.wasm'])).arrayBuffer(), files = {};
+    for (const n of Object.keys(pack)) if (n.startsWith('model/')) files[n.slice(6)] = await unzip(pack[n]);
+    sworker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type: 'text/javascript'})));   // classic: module workers can't start from a local file
+    await new Promise((res, rej) => {
+      sworker.onmessage = ({data}) => data.type === 'ready' ? res() : data.type === 'error' && rej(new Error(data.message));
+      sworker.onerror = e => rej(new Error(e.message || 'the speech engine could not start'));
+      sworker.postMessage({type: 'init', lib: new Blob([lib], {type: 'text/javascript'}), mjs: new Blob([mjs], {type: 'text/javascript'}), wasm, files}, [wasm]);
+    });
+  })();
+  sready.catch(() => { sready = null; if (sworker) sworker.terminate(); sworker = null; });
+  return sready;
+}
+const runChunk = audio => new Promise((res, rej) => { const id = Math.random();
+  sworker.onmessage = ({data}) => { if (data.id !== id) return; data.type === 'text' ? res(data.text) : rej(new Error(data.message)); };
+  sworker.postMessage({type: 'run', id, audio}, [audio.buffer]); });
+async function decode16k(blob) {
+  const ctx = new AudioContext({sampleRate: 16000});
+  try { const ab = await ctx.decodeAudioData(await blob.arrayBuffer()), n = ab.length, out = new Float32Array(n);
+    for (let c = 0; c < ab.numberOfChannels; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ab.numberOfChannels; }
+    return out; }
+  catch { throw new Error("this audio format can't be read here; save the voice note as M4A, MP3 or WAV"); }
+  finally { ctx.close(); }
+}
+function chunksOf(x, sr = 16000) {    // Whisper hears 30 s at a time: cut just under that, at the quietest moment, so words aren't split
+  const out = [], w = sr / 10; let s = 0;
+  while (s < x.length) { let e = Math.min(x.length, s + 28 * sr);
+    if (e < x.length) { let best = e, low = Infinity;
+      for (let p = e - 4 * sr; p < e - w; p += w / 2) { let en = 0; for (let i = p; i < p + w; i++) en += x[i] * x[i]; if (en < low) { low = en; best = p + w / 2; } }
+      e = Math.floor(best); }
+    const c = x.slice(s, e); let rms = 0; for (let i = 0; i < c.length; i += 8) rms += c[i] * c[i];
+    if (Math.sqrt(rms / (c.length / 8)) > .004) out.push(c);   // skip silence: Whisper invents words in it
+    s = e; }
+  return out;
+}
+async function transcribe(blob, label) {
+  sbusy = true; speechUI();
+  try {
+    spSay(`Reading ${label}…`);
+    const audio = await decode16k(blob), secs = audio.length / 16000;
+    if (secs < 1) throw new Error('the recording is empty');
+    await startWorker();
+    const parts = chunksOf(audio), t0 = performance.now(); let text = '';
+    for (let i = 0; i < parts.length; i++) {
+      spSay(`Transcribing ${label}: part ${i + 1} of ${parts.length}${i ? `, about ${Math.max(1, Math.round((performance.now() - t0) / i * (parts.length - i) / 60000))} min left` : ''}…`);
+      const t = (await runChunk(parts[i])).replace(/\[[^\]]*\]|\((?:[^)]*(?:music|silence|blank|inaudible|applause)[^)]*)\)/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (t) text += (text ? ' ' : '') + t;
+    }
+    const box = $('#f-dictation'); box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + fixTerms(text); box.dispatchEvent(new Event('input'));
+    spSay(`Done: ${Math.round(secs)} s of speech transcribed in ${Math.round((performance.now() - t0) / 1000)} s. Read the text through (device names are the usual slips) and check the deck preview.${idRisk(text) ? ' Check: the transcript may contain a date, number or name.' : ''}`, idRisk(text));
+  } catch (e) { spSay('Transcription stopped: ' + e.message, true); }
+  finally { sbusy = false; speechUI(); }
+}
+$('#sp-load').onclick = () => $('#sp-packfile').click();
+$('#sp-packfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  sbusy = true; speechUI(); spSay('Checking the speech pack…');
+  try { const files = await openPack(f); pack = files; if (sworker) sworker.terminate(); sworker = null; sready = null;
+    spSay(await idbPut('speechpack', f) ? 'Speech pack checked and kept in this browser. Record or load a voice note.' : 'Speech pack checked. This browser could not keep it, so load it again next time.'); }
+  catch (err) { spSay('Speech pack not loaded: ' + err.message, true); }
+  finally { sbusy = false; speechUI(); } };
+$('#sp-file').onclick = () => $('#sp-audio').click();
+$('#sp-audio').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) transcribe(f, 'the voice note'); };
+$('#sp-rec').onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  try { const stream = await navigator.mediaDevices.getUserMedia({audio: true}), got = []; rec = new MediaRecorder(stream);
+    rec.ondataavailable = e => got.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); rec = null; $('#sp-rec').textContent = '● Record'; transcribe(new Blob(got, {type: got[0]?.type || 'audio/webm'}), 'your recording'); };
+    rec.start(); $('#sp-rec').textContent = '■ Stop and transcribe'; spSay('Recording. Talk through the case in order; press Stop when you finish. The audio stays in memory and is discarded after transcription.');
+  } catch (e) { rec = null; spSay("Can't use the microphone: " + e.message + '. Check Windows Settings › Privacy › Microphone.', true); }
+};
+idbGet('speechpack').then(async b => { if (b && !window.claude) { try { pack = await openPack(b); } catch { pack = null; } } speechUI(); });
+
 function dictStatus() {
   const el = $('#dictstatus'); if (!el) return; const cs = usable(), d = parseDictation(kase.dictation, cs);
   if (!String(kase.dictation || '').trim()) { el.className = 'status'; el.textContent = ''; return; }
   const n = Object.keys(d.slides).length, msg = [];
   if (!n && !d.summary.length && !d.points.length) msg.push('Nothing placed yet: start with "slide 1" (or "case slide") so I know where the text goes');
   else msg.push(`${n} clip slide${n === 1 ? '' : 's'} dictated${d.summary.length ? ', case slide' : ''}${d.points.length ? `, ${d.points.length} learning point${d.points.length > 1 ? 's' : ''}` : ''}`);
-  if (d.before) msg.push(`text before the first "slide …" was not used: "${d.before.slice(0, 60)}${d.before.length > 60 ? '…' : ''}"`);
+  if (d.auto) msg.push(`${d.auto} sentence${d.auto > 1 ? 's' : ''} placed by content: check the deck preview and move any in "Edit slide text"`);
   d.issues.forEach(x => msg.push(x));
   if (story) msg.push('slide text was edited by hand, so that text is kept; press "Reset slides to storyboard" to use the dictation');
-  el.className = 'status' + (d.issues.length || d.before || story ? ' bad' : ''); el.textContent = msg.join(' · ') + '.';
+  el.className = 'status' + (d.issues.length || story ? ' bad' : ''); el.textContent = msg.join(' · ') + '.';
 }
 function current() {               // AI story where it exists, template for anything it doesn't cover
   const t = template(); if (!story) return t;

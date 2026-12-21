@@ -17,7 +17,9 @@ VENDOR = ROOT / "app" / "vendor"
 OUT = ROOT / "dist" / "pci-case-deck-offline.html"
 
 # No connect-src/default-src sources: fetch, XHR, WebSocket, remote images/fonts all blocked.
-CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+# 'wasm-unsafe-eval' and blob: let the speech engine (WebAssembly + scripts held in memory, from the
+# hash-checked speech pack) run; neither can reach the network.
+CSP = ("default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; "
        "img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; "
        "connect-src 'none'; form-action 'none'; base-uri 'none'")
 
@@ -43,6 +45,11 @@ def main() -> None:
         code = (VENDOR / LIBS[name]).read_text(encoding="utf-8")
         code = code.replace("</script", "<\\/script")  # keep the HTML parser out of the code
         return f"<script>/* {name} (see app/vendor for licence) */\n{code}\n</script>"
+
+    sha_file = ROOT / "dist" / "pci-speech-pack.sha256"
+    if not sha_file.exists():
+        sys.exit("build the speech pack first: python tools/build_speech_pack.py ...")
+    page = page.replace("__SPEECH_SHA__", sha_file.read_text().strip())
 
     page, n = re.subn(r'<script src="(https://[^"]+)"></script>', inline, page)
     if n != len(LIBS):

@@ -46,8 +46,18 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    take-home slide. A short first sentence becomes the slide title; "title …", "difficulty …",
    "why …" and "learning point …" label a line; "new line" or "full stop" separates points.
    Dictated text replaces the report sentences on that slide, and the report moves to the
-   speaker notes. Use dictation that runs on the computer itself (locally installed Dragon, or
-   Windows Voice access), never an online dictation service.
+   speaker notes. You don't have to use those commands: speak through the case naturally, in
+   order, and each sentence is placed by content (procedure step, vessels, devices, your file
+   names). Opening patient-background sentences go to the case slide, "always / never / make
+   sure / the lesson is…" to learning points, "difficult / couldn't / plaque shift…" become
+   *Challenge:* lines and "because…" becomes *Why:*.
+
+   **Voice notes, transcribed offline.** Load `dist/pci-speech-pack.bin` once (Story step ›
+   Load speech pack); the browser keeps it. Then press **Record**, or **Transcribe a voice note
+   file** (M4A, MP3, WAV). Whisper base.en runs inside the page in a background worker on the
+   CPU; nothing is sent anywhere. The app checks the pack's SHA-256 against the value built into
+   it before running anything from it. Build the pack with `tools/build_speech_pack.py` (see its
+   header for the exact model commit and library version).
 5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
    Place and click where each frame sits; the deck gets one co-registration slide with arrows
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
@@ -60,7 +70,10 @@ Tags are also written into the PowerPoint's Subject field, so Windows search fin
 **Why it is safe to use with patient media:** every library is inlined and the page carries a
 Content-Security-Policy with `connect-src 'none'` and no external sources, so the browser
 refuses any network request from it. IT can verify this by opening it with the network
-disconnected, or by watching the browser's network panel (it stays empty).
+disconnected, or by watching the browser's network panel (it stays empty). The policy allows
+WebAssembly and in-memory (`blob:`) scripts so the speech engine can run; neither can reach the
+network, and the policy is inherited by the speech worker (tested: the same worker code on a page
+without the policy reached a local test server five ways; inside the app, zero).
 
 Rebuild after changing `app/pci-case-deck.html`: `python tools/build_offline.py`.
 The same source is also published as a claude.ai artifact, where "Polish with Claude"

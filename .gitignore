@@ -6,3 +6,4 @@ inbox/
 __pycache__/
 *.pyc
 .env
+dist/pci-speech-pack.bin
