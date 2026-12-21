@@ -1,0 +1,38 @@
+PCI CASE DECK - offline teaching-deck maker for complex PCI
+=============================================================
+
+What it is
+  One program that turns a case folder (AVI/MP4 cines, JPEG/TIFF stills, the cath
+  report) and a voice note into a PowerPoint teaching deck. The voice recognition
+  (Whisper) is built in. Everything runs on this computer; nothing is sent anywhere.
+  Free: no account, no subscription, no internet. All parts are open-source.
+
+Install (once)
+  1. Right-click the downloaded PCI-Case-Deck-Windows.zip > Properties > tick
+     "Unblock" (if shown) > OK. Then right-click > Extract All... and extract to a
+     folder you keep, e.g. Documents\PCI-Case-Deck.
+  2. Optional check that the file is genuine: open Command Prompt in that folder and run
+        certutil -hashfile PCI-Case-Deck.html SHA256
+     and compare with the value you were given.
+  3. Desktop icon: right-click "Start PCI Case Deck.bat" > Show more options >
+     Send to > Desktop (create shortcut). Rename the shortcut "PCI Case Deck".
+
+Use
+  Double-click the desktop icon. The app opens in its own window (a few seconds the
+  first time: the speech engine is about 80 MB).
+  1. Clips: load the case folder (numbered files: 01 pre angio.avi, 02 wiring.avi ...).
+  2. Story: press Record (or "Transcribe a voice note file") and talk through the case.
+     The first time, Windows asks to allow the microphone: Allow.
+  3. Check the slide preview, then Export: the .pptx goes to your Downloads folder.
+
+Keep it confidential
+  - Keep patient files on this computer. Do not put them on Google Drive, email or USB
+    sticks you share.
+  - Name files by step, never by patient (01 pre angio.avi, not SMITH_J.avi).
+  - Do not use Windows dictation (Win+H) or other online dictation: use Record here.
+
+Troubleshooting
+  - "Windows protected your PC": click More info > Run anyway (or Unblock the zip, step 1).
+  - Microphone refused: Windows Settings > Privacy & security > Microphone > allow
+    desktop apps / Microsoft Edge.
+  - Without Edge, the launcher opens the app in your default browser (Chrome works too).

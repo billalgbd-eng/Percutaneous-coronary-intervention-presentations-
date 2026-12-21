@@ -66,6 +66,13 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    ("constipation" → calcification, "IBL" → IVL, "science 3.0" → Xience, "resident Onyx" →
    Resolute Onyx). Add your own under **My vocabulary**: one term per line (`Suoh 03`) or
    `misheard = correct` (`sigh on black = Sion Black`). It is kept in this browser only.
+
+   **One-program Windows version.** `python tools/build_offline.py --all-in-one` also makes
+   `dist/PCI-Case-Deck.html` (app and speech engine in one ~110 MB file; the engine is
+   checksum-verified on every start) and `dist/PCI-Case-Deck-Windows.zip` (63 MB) with a
+   `Start PCI Case Deck.bat` launcher: it opens the app in its own Edge window with a separate
+   profile, no extensions or sync, and all internet name lookups blocked. Everything in it is
+   free and open-source; no account or internet is needed.
 5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
    Place and click where each frame sits; the deck gets one co-registration slide with arrows
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).

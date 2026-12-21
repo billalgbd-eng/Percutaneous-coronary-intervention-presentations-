@@ -7,3 +7,5 @@ __pycache__/
 *.pyc
 .env
 dist/pci-speech-pack.bin
+dist/PCI-Case-Deck.html
+dist/PCI-Case-Deck-Windows.zip

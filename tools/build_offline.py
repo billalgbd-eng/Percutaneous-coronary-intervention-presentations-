@@ -1,14 +1,19 @@
 """Build the offline, single-file version of the app.
 
     python tools/build_offline.py        ->  dist/pci-case-deck-offline.html
+    python tools/build_offline.py --all-in-one
+        ->  also dist/PCI-Case-Deck.html (speech engine inside, ~110 MB)
+            and dist/PCI-Case-Deck-Windows.zip (that file + desktop launcher + read-me)
 
 The result has every library inlined and a Content-Security-Policy that forbids
 all network connections, so patient media opened in it cannot leave the computer.
 Open it by double-clicking (Chrome or Edge).
 """
 
+import base64
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,6 +71,33 @@ def main() -> None:
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(doc, encoding="utf-8")
     print(f"{OUT.relative_to(ROOT)}  ({OUT.stat().st_size / 1024:.0f} KB)")
+    if "--all-in-one" in sys.argv:
+        all_in_one(doc, sha_file.read_text().strip())
+
+
+def all_in_one(doc: str, sha: str) -> None:
+    """One file holding app + speech engine. The engine is a non-script data block
+    (type=application/octet-stream never runs); the app checks its SHA-256 before use."""
+    import hashlib
+    pack = (ROOT / "dist" / "pci-speech-pack.bin").read_bytes()
+    if hashlib.sha256(pack).hexdigest() != sha:
+        sys.exit("dist/pci-speech-pack.bin does not match dist/pci-speech-pack.sha256")
+    blob = base64.b64encode(pack).decode("ascii")
+    one = ROOT / "dist" / "PCI-Case-Deck.html"
+    with one.open("w", encoding="utf-8") as f:
+        f.write(doc[: -len("</body></html>")])
+        f.write('<script type="application/octet-stream" id="speechpack-embed">')
+        f.write(blob)
+        f.write("</script></body></html>")
+    print(f"{one.relative_to(ROOT)}  ({one.stat().st_size / 1e6:.0f} MB)")
+    win = ROOT / "tools" / "windows"
+    z = ROOT / "dist" / "PCI-Case-Deck-Windows.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.write(one, "PCI-Case-Deck/PCI-Case-Deck.html")
+        for name in ("Start PCI Case Deck.bat", "READ ME.txt"):
+            # Windows line endings so Notepad and cmd.exe read them properly
+            zf.writestr("PCI-Case-Deck/" + name, (win / name).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n"))
+    print(f"{z.relative_to(ROOT)}  ({z.stat().st_size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":
