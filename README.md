@@ -78,6 +78,13 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
 6. **Export**: the deck is saved to your downloads folder.
 
+**Concise slide text.** Dictated sentences are condensed into slide bullets: filler and
+narration removed ("so basically we went ahead and…"), findings as "IVUS: …", "so we did X"
+as "→ X", standard notation (4.0 × 23 mm, 16 atm, MSA, NC, DEB, LCx). The condenser only
+deletes and reformats words; if a number would change or disappear, that bullet keeps the words
+as spoken. Your words as spoken always go into the speaker notes. Switch to *As spoken* under the
+dictation box.
+
 **Blank start (offline app).** Case text, report, dictation and storyboard are held in memory
 only: every start is blank, nothing about a case is written to the computer, and closing the
 window erases it (the app asks first). Only redaction-box positions and your vocabulary are kept.

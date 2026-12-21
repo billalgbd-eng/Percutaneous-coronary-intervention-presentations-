@@ -72,6 +72,8 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(/^Done/.test(st), 'voice note transcribed offline', st.slice(0, 90));
   ok(got.length >= 11, 'PCI vocabulary recognised', `${got.length}/${TERMS.length}; missed: ${TERMS.filter(w => !got.includes(w)).join(', ') || 'none'}`);
   info(`transcript: ${text.replace(/\s+/g, ' ').slice(0, 400)}`);
+  const deckText = await p.$$eval('#deck .slide', els => els.map(e => e.innerText.replace(/\n+/g, ' | ')));
+  ok(!deckText.some(t => /\b(?:We|we)\b (?:used|wired|did|had)/.test(t)), 'slide text condensed into bullets (no "we used…" narration)', deckText.filter(t => /Lithix|Gaia|Suoh/.test(t)).join(' ‖ ').slice(0, 300));
 
   // 4. Record button (Edge's fake microphone)
   await p.fill('#f-dictation', '');

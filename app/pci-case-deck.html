@@ -207,6 +207,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
             <p class="note">One per line. A device or term (<code>Suoh 03</code>) helps it hear that word; <code>misheard = correct</code> (<code>sigh on black = Sion Black</code>) fixes a slip every time. Kept in this browser; never part of a deck.</p>
             <textarea id="vocab" style="min-height:90px" placeholder="Suoh 03&#10;Ultimate Bros 3&#10;sigh on black = Sion Black"></textarea></details>
         </div>
+        <p class="note" style="margin:8px 0 0">Slide text: <label style="display:inline"><input type="radio" name="slidestyle" value="concise"> Concise bullets</label> <label style="display:inline"><input type="radio" name="slidestyle" value="spoken"> As spoken</label> · your words as spoken always go in the speaker notes.</p>
         <div class="status" id="dictstatus"></div>
       </details>
       <div id="board"></div>
@@ -845,15 +846,75 @@ function parseDictation(text, cs) {
   }
   return out;
 }
+/* ---------- slide style: spoken sentences -> concise slide bullets ----------
+   Deletes and reformats only: every number, device and finding on the slide is one that was said.
+   The words as spoken stay in the speaker notes. */
+const TIDY = [
+  // standard notation
+  [/\bintravascular ultrasound\b/gi, 'IVUS'], [/\boptical coherence tomography\b/gi, 'OCT'], [/\bminim(?:al|um) stent area\b/gi, 'MSA'], [/\bminim(?:al|um) lumen(?:al)? area\b/gi, 'MLA'],
+  [/\bnon[- ]?compliant balloon\b/gi, 'NC balloon'], [/\bnon[- ]?compliant\b/gi, 'NC'], [/\bdrug[- ]eluting stents?\b/gi, 'DES'], [/\bdrug[- ](?:eluting|coated) balloons?\b/gi, 'DEB'],
+  [/\bleft anterior descending(?: artery)?\b/gi, 'LAD'], [/\b(?:left )?circumflex(?: artery)?\b/gi, 'LCx'], [/\bright coronary(?: artery)?\b/gi, 'RCA'], [/\bleft main(?: stem)?\b/gi, 'LMS'], [/\bobtuse marginal\b/gi, 'OM'],
+  [/\b(?:the right)\b(?= (?:shows?|showed|gives?|gave|fills?|filled|has|had|injection|system))/gi, 'RCA'],
+  [/\bpost[- ]?dilat(ed|ation)\b/gi, 'post-dilat$1'], [/\bpre[- ]?dilat(ed|ation)\b/gi, 'pre-dilat$1'],
+  [/\b(\d+(?:\.\d+)?)\s*(?:by|x|×)\s*(\d+(?:\.\d+)?)(?:\s*(?:mm|mil|mils|millimet(?:re|er)s?))?\b/gi, '$1 × $2 mm'],
+  [/\b(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)\s*(?:mm|mil|mils|millimet(?:re|er)s?)\b/gi, '$1–$2 mm'],
+  [/\b(\d+(?:\.\d+)?)\s*(?:mil|mils|millimet(?:re|er)s?)\b/gi, '$1 mm'], [/\b(\d+)\s*(?:atmospheres?|atmos)\b/gi, '$1 atm'], [/\s*per ?cent\b/gi, '%'],
+  [/\b(?:approximately|about|around|roughly)\s+(?=\d)/gi, '~'], [/\b(?:mm2|mm squared|square millimet(?:re|er)s?)\b/gi, 'mm²'],
+  // narration, hedges and filler
+  [/\b(?:as you can see|you can see(?: (?:that|here))?|here we (?:can )?see|we can see(?: that)?|what we (?:did|found|saw) (?:was|is)|it turned out(?: that)?|i think|i would say|i'd say|obviously|actually|really|very|quite|pretty much|pretty|a little bit|a bit|just|literally|essentially|in fact|of course|at (?:this|that) (?:point|stage)|in the end|eventually|basically|nice and|good old)\b,?\s*/gi, ''], [/\bnicely\b/gi, 'well'], [/\bhad (?:a )?(?:go|crack|try|stab) at\b/gi, 'attempted'],
+  [/^because of (?:that|this|it|which),?\s+(?:we\s+|i\s+)?(?:then\s+)?(?:used|did|performed|went for|went with|chose|opted for|needed)?\s*/i, ''],
+  [/^because of (?:the )?(?!(?:that|this|it|which)\b)([^,]+?),?\s+(?:we\s+|i\s+)?(?:then\s+)?(?:used|did|performed|went for|went with|chose|opted for|needed)\s+/i, '$1 → '],
+  [/\b(?:we|i) (?:then |also |subsequently |initially |first |finally )?(?:decided to|went ahead and|went on to|proceeded to|had to|managed to|were able to|was able to|tried to|elected to|chose to|opted to|wanted to)\s+/gi, ''],
+  [/^(?:this is|these are|here is|here are|here we have|this (?:image|run|clip|film|view|shot|picture|slide) (?:is|shows)|this shows)\s+/i, ''],
+  [/^(?:the (?:difficult|tricky|hard|challenging) (?:bit|part|thing)|the (?:challenge|problem|issue|difficulty)) (?:here )?(?:was|is)(?: that)?\s+/i, ''],
+  [/^(?:make sure (?:that )?(?:you )?|remember to |don'?t forget to |you (?:should|must|need to|have to) |it'?s important to )/i, ''],
+  [/^(?:then|after that|subsequently|next|following (?:that|this)|initially|at first|so|and|but|well|okay|ok|right|now),?\s+/i, ''],
+  // "so we did X" -> "-> X"
+  [/,?\s+(?:and )?so (?:we|i) (?:then )?(?:did|used|performed|went for|went with|decided on|opted for|chose)?\s*/gi, ' → '],
+  [/,?\s+so (?:it'?s|it is|it was|this (?:is|was)|that (?:is|was)) /gi, ' → '],
+  [/,?\s+which (?:meant|means)(?: that)?\s+/gi, ' → '],
+  // subject pronouns at the start of a clause
+  [/(^|[,;:→]\s*|\band\s+)(?:we|i)(?:'ve| have| had)?\s+(?:then\s+|also\s+|subsequently\s+|initially\s+|first\s+)?/gi, '$1'],
+  [/^there (?:was|were|is|are) /i, ''], [/\b(?:and )?there(?:'s| is| was| were| are)\s+/gi, m => /^and/i.test(m) ? 'and ' : ''], [/\b(?:it'?s|it is|it was) /gi, ''],
+  [/\bwe (?:then |also )?(?=[a-z])/g, ''], [/\bI (?=(?:then |also )?(?:[a-z]+ed|used|put|did|had|took|went|got|chose|made|left|kept)\b)/g, ''],
+  // findings: "IVUS showed X" -> "IVUS: X"
+  [/^([^,:;→]{2,40}?) (?:showed|shows|demonstrated|demonstrates|revealed|reveals|confirmed|confirms|found)(?: that)?\s+/i, '$1: '],
+  [/\b(?:was|were|is|are)\s+(?=[a-z])/g, ''], [/,\s+with\s+/g, ', '], [/\b(MSA|MLA|EEM|FFR|iFR)(?: of| was| is|:)?\s+(?=\d|~)/g, '$1 '], [/\b(?:which|that) (?:was|were)\s+/gi, ''],
+  // articles (slide shorthand)
+  [/(^|[\s(])(?:the|a|an) (?=\S)/g, '$1'], [/^The /, ''],
+];
+const NUMW = {zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90};
+const NW = `(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|${Object.keys(NUMW).join('|')})`;
+const nv = w => w.toLowerCase().split(/[- ]/).reduce((a, p) => a + NUMW[p], 0);
+function spokenNums(x) {     // number words to digits, only where they are sizes, pressures, ages or decimals
+  return x.replace(new RegExp(`\\b(${NW}) point (${NW}|oh)\\b`, 'gi'), (m, a, b) => `${nv(a)}.${/oh/i.test(b) ? 0 : nv(b)}`)
+    .replace(new RegExp(`\\b(${NW}) and a half\\b`, 'gi'), (m, a) => `${nv(a)}.5`)
+    .replace(new RegExp(`\\b(${NW})(?=[- ](?:mm|mil|mils|millimet\\w*|atm\\w*|by|x|french|fr|year[- ]old|per ?cent)\\b)`, 'gi'), (m, a) => nv(a))
+    .replace(new RegExp(`(\\d) (by|x|×) (${NW})\\b`, 'gi'), (m, d, a, b) => `${d} ${a} ${nv(b)}`)
+    .replace(new RegExp(`\\b(to) (${NW})\\b(?=\\s*(?:mm|mil|millimet\\w*|atm\\w*|[,.;]|$|\\s+(?:balloon|stent|nc|in|at|from|across|and)\\b))`, 'gi'), (m, a, b) => `${a} ${nv(b)}`)
+    .replace(new RegExp(`\\b(${NW}) to (?=\\d)`, 'gi'), (m, a) => `${nv(a)} to `)
+    .replace(/\b(\d+)[- ]year[- ]old\b/gi, '$1-year-old');
+}
+function tidy(t) {
+  const lab = String(t || '').match(/^((?:Why|Challenge|Learning point|Title):\s*)(.*)$/i), head = lab ? lab[1] : '';
+  const said = spokenNums((lab ? lab[2] : String(t || '')).trim()); let x = said;
+  for (let k = 0; k < 2; k++) for (const [re, to] of TIDY) x = x.replace(re, to);
+  x = x.replace(/\s+([,.;:])/g, '$1').replace(/,\s*,/g, ',').replace(/\s*→\s*/g, ' → ').replace(/\s{2,}/g, ' ').replace(/^[\s,;:→-]+|[\s,;.]+$/g, '').replace(/,\s*(?:and|then)?\s*$/i, '');
+  const nums = v => (String(v).match(/\d+(?:\.\d+)?/g) || []).sort().join(' ');
+  if (nums(x) !== nums(said)) x = said.replace(/[.\s]+$/, '');   // never lose or change a number: keep the words as spoken
+  return x.split(/\s+/).length < 2 && !/\d/.test(x) ? '' : head + cap(x);
+}
+const slideStyle = () => store.get('slidestyle') || 'concise';
+const tidyAll = list => { const seen = new Set(); return list.map(slideStyle() === 'concise' ? tidy : x => x).filter(b => b && !seen.has(b.toLowerCase()) && seen.add(b.toLowerCase())); };
 function template() {
   const cs = usable(), d = parseDictation(kase.dictation, cs), typed = lines(kase.points);
   return {deck_title: kase.title || 'Complex PCI case', subtitle: kase.subtitle || '',
-    summary: d.summary.length ? d.summary : ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
+    summary: d.summary.length ? tidyAll(d.summary) : ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
     slides: Object.fromEntries(cs.map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean), v = d.slides[c.id];
-      if (v) return [c.id, {title: v.title || c.phase || `Clip ${i + 1}`, bullets: (v.bullets.length ? v.bullets : [c.caption].filter(Boolean)).slice(0, 5),
+      if (v) return [c.id, {title: v.title || (c.caption && c.caption.split(/\s+/).length <= 7 ? cap(c.caption) : '') || c.phase || `Clip ${i + 1}`, bullets: (v.bullets.length ? tidyAll(v.bullets) : [c.caption].filter(Boolean)).slice(0, 5),
         notes: [...v.text, ...(a.length ? ['From the report: ' + a.join(' ')] : [])].join(' ')}];
       return [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: all.slice(0, 4), notes: all.join(' ')}]; })),
-    points: [...typed, ...d.points.filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
+    points: [...typed, ...tidyAll(d.points).filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
 /* ---------- offline speech: Whisper in a worker, from a hash-checked local pack ---------- */
 const SPEECH_SHA = '__SPEECH_SHA__';   // filled in by tools/build_offline.py
@@ -990,6 +1051,7 @@ $('#sp-rec').onclick = async () => {
     rec.start(); $('#sp-rec').textContent = '■ Stop and transcribe'; spSay('Recording. Talk through the case in order; press Stop when you finish. The audio stays in memory and is discarded after transcription.');
   } catch (e) { rec = null; spSay("Can't use the microphone: " + e.message + '. Check Windows Settings › Privacy › Microphone.', true); }
 };
+document.querySelectorAll('input[name=slidestyle]').forEach(r => { r.checked = r.value === slideStyle(); r.onchange = () => { store.set('slidestyle', r.value); renderStory(); renderDeck(); }; });
 $('#vocab').value = store.get('vocab') || '';
 $('#vocab').addEventListener('input', e => { store.set('vocab', e.target.value); vocabCache = null; renderDeck(); });
 async function loadEmbedded() {      // all-in-one build: the speech engine travels inside this file, checked like a loaded pack
