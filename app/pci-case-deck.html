@@ -194,6 +194,12 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
       <button class="btn primary" id="ai" hidden>Polish with Claude</button>
       <button class="btn" id="mine">Reset slides to storyboard</button>
       <div class="status" id="aistatus"></div>
+      <details id="dictbox" open><summary><h3 style="display:inline">Dictation</h3> <span class="note">tell it what each slide should say</span></summary>
+        <p class="note">Dictate or type straight into this box. Say <b>"slide 5"</b> (your file number) or <b>"next slide"</b> to move on, <b>"case slide"</b> for the opening summary and <b>"learning points"</b> for the take-home slide. On a slide, a short first sentence becomes its title; <b>"title …"</b>, <b>"difficulty …"</b>, <b>"why …"</b> and <b>"learning point …"</b> label a line. Say <b>"new line"</b> or <b>"full stop"</b> between points. Dictated text replaces the report sentences on that slide; the report moves to the speaker notes.</p>
+        <p class="note" style="color:var(--red)">Use dictation that runs on this computer (Dragon installed locally, or Windows Voice access). Don't use online dictation: it sends your voice to a server.</p>
+        <textarea id="f-dictation" style="min-height:150px" placeholder="Slide 1. Diagnostic angiogram. Ostial LAD occlusion, true CTO. Severe LCx OM1 bifurcation disease. Next slide. Wiring. Sion Blue into LCx and OM1. Difficulty: plaque shift into OM1 after stenting. Learning point: protect the side branch in a true bifurcation. Learning points. IVUS sizing changed the strategy."></textarea>
+        <div class="status" id="dictstatus"></div>
+      </details>
       <div id="board"></div>
       <details id="slidetext"><summary>Edit slide text</summary><div id="storyed"></div></details>
     </div>
@@ -223,7 +229,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
 const $ = s => document.querySelector(s);
 const use = name => window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FIELDS = ['title','subtitle','presenter','date','presentation','anatomy','strategy','equipment','notes','outcome','report','tags','points'];
+const FIELDS = ['title','subtitle','presenter','date','presentation','anatomy','strategy','equipment','notes','outcome','report','tags','points','dictation'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 
 const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade wire escalation fails', presenter:'Interventional Cardiology', date:today(),
@@ -691,7 +697,7 @@ function match() {            // monotonic alignment: report order follows clip 
 }
 const automatch = () => { if (!moved) { match(); if (step === 'story') renderBoard(); } };
 function renderBoard() {
-  const cs = usable();
+  const cs = usable(); dictStatus();
   if (!sentences(kase.report).length) { $('#board').innerHTML = '<p class="note">Paste the procedure report on the Case step to build the storyboard. Until then each slide uses its clip caption.</p>'; return; }
   const sent = (s, where, k, i) => `<div class="sent"><p>${idRisk(s) ? '<span class="tag err">Check: date, number or name?</span> ' : ''}${esc(s)}</p>${where === 'u' ? `<button data-mv="in" data-k="${k}" title="Put on first clip">→</button>` : `<button data-mv="up" data-c="${i}" data-k="${k}" ${i ? '' : 'disabled'} aria-label="Move to previous clip">↑</button><button data-mv="down" data-c="${i}" data-k="${k}" ${i < cs.length - 1 ? '' : 'disabled'} aria-label="Move to next clip">↓</button>`}<button data-mv="x" data-w="${where}" data-c="${i}" data-k="${k}" aria-label="Leave out">✕</button></div>`;
   $('#board').innerHTML = (unplaced.length ? `<div class="sb unplaced"><div><h4>Not placed <span>· no clip with a matching tag</span></h4>${unplaced.map((s, k) => sent(s, 'u', k, -1)).join('')}</div></div>` : '') +
@@ -713,12 +719,72 @@ $('#rematch').onclick = () => { moved = false; const how = match(); story = null
 /* ---------- story: template, Claude, editor ---------- */
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const usable = () => clips.filter(c => !c.err);
+/* ---------- dictation: "slide 5 … next slide … learning points …" → text for each slide ---------- */
+const NUMWORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+const TENS = {twenty: 20, thirty: 30, forty: 40};
+function spokenNumber(w) {
+  w = w.toLowerCase().replace(/-/g, ' ').trim(); if (/^\d+$/.test(w)) return +w;
+  const [a, b] = w.split(/\s+/); if (TENS[a] != null) return TENS[a] + (b ? Math.max(0, NUMWORDS.indexOf(b)) : 0);
+  return NUMWORDS.indexOf(a) >= 0 ? NUMWORDS.indexOf(a) : null;
+}
+const NUMRE = `\\d{1,3}|(?:twenty|thirty|forty)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|${NUMWORDS.slice(1).join('|')}`;
+const MARK = new RegExp(`\\b(?:(?:slide|clip|run|file)\\s+(?:number\\s+)?(${NUMRE})\\b|(next slide)|(case slide|introduction slide|background slide)|(learning points|take[- ]home (?:points|messages)|key points))\\s*[.:,;-]?`, 'gi');
+const LABELS = [[/^(?:title)\s*[:,.-]?\s*/i, 'title'], [/^(?:learning point|lesson|take[- ]home|key point)\s*[:,.-]?\s*/i, 'point'],
+  [/^(?:difficulty|difficulties|challenge|problem|pitfall|complication|issue)\s*[:,.-]?\s*/i, 'Challenge'], [/^(?:why|rationale|reason)\s*[:,.-]?\s*/i, 'Why']];
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function parseDictation(text, cs) {
+  const out = {slides: {}, summary: [], points: [], issues: [], before: ''};
+  text = String(text || '').replace(/\b(?:full stop|period)\b/gi, '.').replace(/\b(?:new line|new paragraph|next point|bullet point|bullet)\b[.,]?/gi, '\n').replace(/\s+\bcomma\b/gi, ',');
+  if (!text.trim()) return out;
+  const byNum = cs.some(c => c.num != null), find = n => byNum ? cs.findIndex(c => c.num === n) : n - 1;
+  let target = null, idx = -1, last = 0, m; const segs = [];
+  MARK.lastIndex = 0;
+  while ((m = MARK.exec(text))) {
+    segs.push([target, text.slice(last, m.index)]); last = MARK.lastIndex;
+    if (m[1]) { const n = spokenNumber(m[1]), i = find(n); if (i >= 0 && i < cs.length) { idx = i; target = cs[i].id; } else { target = 'none'; out.issues.push(`slide ${n}: no clip with that number`); } }
+    else if (m[2]) { idx = Math.min(cs.length - 1, idx + 1); target = idx >= 0 ? cs[idx].id : 'none'; }
+    else if (m[3]) target = 'case'; else target = 'points';
+  }
+  segs.push([target, text.slice(last)]);
+  for (const [t, seg] of segs) {
+    const units = seg.split(/\n+/).flatMap(l => l.split(/(?<=[.!?])\s+(?=[A-Za-z0-9(])/)).map(u => u.trim().replace(/^[.,;:\s]+/, '').replace(/\s*\.$/, '')).filter(u => u.length > 1);
+    if (!units.length) continue;
+    if (t === null) { out.before = units.join('. '); continue; } if (t === 'none') continue;
+    if (t === 'points') { units.forEach(u => out.points.push(cap(u.replace(LABELS[1][0], '')))); continue; }
+    if (t === 'case') { units.forEach(u => out.summary.push(cap(u))); continue; }
+    const sl = out.slides[t] || (out.slides[t] = {title: '', bullets: [], text: []});
+    units.forEach((u, k) => {
+      const lab = LABELS.find(([re]) => re.test(u)), body = cap(lab ? u.replace(lab[0], '').replace(/^because\s+/i, '') : u);
+      sl.text.push((lab && lab[1] !== 'title' ? `${lab[1] === 'point' ? 'Learning point' : lab[1]}: ${body}` : body) + '.');
+      if (lab && lab[1] === 'title') sl.title = body;
+      else if (lab && lab[1] === 'point') { sl.bullets.push('Learning point: ' + body); out.points.push(body); }
+      else if (lab) sl.bullets.push(`${lab[1]}: ${body}`);
+      else if (k === 0 && !sl.title && !sl.bullets.length && u.split(/\s+/).length <= 6) sl.title = cap(u.replace(/^(?:this is|these are|here is|here we see|this shows)\s+(?:the\s+|a\s+|an\s+)?/i, ''));
+      else sl.bullets.push(body);
+    });
+  }
+  return out;
+}
 function template() {
+  const cs = usable(), d = parseDictation(kase.dictation, cs), typed = lines(kase.points);
   return {deck_title: kase.title || 'Complex PCI case', subtitle: kase.subtitle || '',
-    summary: ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
-    slides: Object.fromEntries(usable().map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean);
+    summary: d.summary.length ? d.summary : ['presentation','anatomy','strategy','outcome'].map(k => kase[k]).filter(Boolean),
+    slides: Object.fromEntries(cs.map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean), v = d.slides[c.id];
+      if (v) return [c.id, {title: v.title || c.phase || `Clip ${i + 1}`, bullets: (v.bullets.length ? v.bullets : [c.caption].filter(Boolean)).slice(0, 5),
+        notes: [...v.text, ...(a.length ? ['From the report: ' + a.join(' ')] : [])].join(' ')}];
       return [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: all.slice(0, 4), notes: all.join(' ')}]; })),
-    points: lines(kase.points).map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
+    points: [...typed, ...d.points.filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
+}
+function dictStatus() {
+  const el = $('#dictstatus'); if (!el) return; const cs = usable(), d = parseDictation(kase.dictation, cs);
+  if (!String(kase.dictation || '').trim()) { el.className = 'status'; el.textContent = ''; return; }
+  const n = Object.keys(d.slides).length, msg = [];
+  if (!n && !d.summary.length && !d.points.length) msg.push('Nothing placed yet: start with "slide 1" (or "case slide") so I know where the text goes');
+  else msg.push(`${n} clip slide${n === 1 ? '' : 's'} dictated${d.summary.length ? ', case slide' : ''}${d.points.length ? `, ${d.points.length} learning point${d.points.length > 1 ? 's' : ''}` : ''}`);
+  if (d.before) msg.push(`text before the first "slide …" was not used: "${d.before.slice(0, 60)}${d.before.length > 60 ? '…' : ''}"`);
+  d.issues.forEach(x => msg.push(x));
+  if (story) msg.push('slide text was edited by hand, so that text is kept; press "Reset slides to storyboard" to use the dictation');
+  el.className = 'status' + (d.issues.length || d.before || story ? ' bad' : ''); el.textContent = msg.join(' · ') + '.';
 }
 function current() {               // AI story where it exists, template for anything it doesn't cover
   const t = template(); if (!story) return t;
@@ -728,7 +794,8 @@ async function writeWithClaude() {
   const sample = await use('sample'); if (!sample) return;
   const st = $('#aistatus'); st.className = 'status'; st.textContent = 'Thinking… (usually 20–60 s)';
   $('#ai').disabled = true;
-  const cl = usable().map((c, i) => `${c.id}: ${c.kind}${c.kind === 'video' ? ` ${(c.n / c.fps).toFixed(1)} s` : ''}; phase: ${c.phase || '—'}; operator caption: ${c.caption || '—'}; report sentences for this clip: ${(assign[c.id] || []).join(' ') || '—'}`).join('\n');
+  const dd = parseDictation(kase.dictation, usable());
+  const cl = usable().map((c, i) => `${c.id}: ${dd.slides[c.id] ? `operator dictation for this slide (follow it closely): ${dd.slides[c.id].text.join(' ')}; ` : ''}${c.kind}${c.kind === 'video' ? ` ${(c.n / c.fps).toFixed(1)} s` : ''}; phase: ${c.phase || '—'}; operator caption: ${c.caption || '—'}; report sentences for this clip: ${(assign[c.id] || []).join(' ') || '—'}`).join('\n');
   const input = `You are an interventional cardiology educator writing a teaching deck for cardiology trainees and cath lab staff from an operator's de-identified notes on a complex PCI case. UK English.
 
 Hard rules: the operator's notes and captions are the only source of clinical facts. Never invent lesion data, equipment, doses, pressures, complications or outcomes that are not stated. Where a caption is missing, write a neutral title and leave the bullets for the operator to fill rather than guessing what the clip shows. List anything you are unsure of in "flags".
@@ -744,8 +811,8 @@ Equipment: ${kase.equipment}
 Procedure notes: ${kase.notes}
 Outcome: ${kase.outcome}
 Learning points:
-${lines(kase.points).map(p => '- ' + p).join('\n')}
-
+${[...lines(kase.points), ...dd.points].map(p => '- ' + p).join('\n')}
+${dd.summary.length ? `Operator dictation for the case slide: ${dd.summary.join('. ')}\n` : ''}
 CLIPS (in order)
 ${cl}
 
@@ -765,7 +832,7 @@ Reply with JSON only, exactly this shape:
   }
   $('#ai').disabled = false;
 }
-$('#mine').onclick = () => { story = null; store.set('story', null); $('#aistatus').textContent = 'Slides follow the storyboard again.'; renderStory(); renderDeck(); };
+$('#mine').onclick = () => { story = null; store.set('story', null); $('#aistatus').textContent = 'Slides follow the storyboard again.'; renderStory(); renderDeck(); dictStatus(); };
 $('#ai').onclick = writeWithClaude;
 function renderStory() {
   const s = current(), cs = usable();
@@ -1046,7 +1113,7 @@ function show(s) {
   try { history.replaceState(null, '', '#' + s); } catch {}
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.step); };
-FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); if (k === 'report') { moved = false; automatch(); } renderDeck(); }));
+FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); if (k === 'report') { moved = false; automatch(); } if (k === 'dictation') { dictStatus(); if (!$('#slidetext').open) renderStory(); } renderDeck(); }));
 $('#clearcase').onclick = () => { kase = Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])); story = null; store.set('case', kase); store.set('story', null); FIELDS.forEach(k => $('#f-' + k).value = kase[k]); renderDeck(); };
 
 kase = store.get('case') || {...SAMPLE};

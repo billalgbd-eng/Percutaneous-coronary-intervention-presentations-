@@ -41,6 +41,13 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    footers and the report header are left out automatically (listed under "Left out").
    Sentences with a date, a long number or a possible name are flagged "Check". Sentences that
    fit no tagged clip are shown as "Not placed". Move any with ↑ ↓.
+   **Dictation** (Story step): dictate what each slide should say. "Slide 5" (your file number)
+   or "next slide" moves on, "case slide" fills the opening summary, "learning points" the
+   take-home slide. A short first sentence becomes the slide title; "title …", "difficulty …",
+   "why …" and "learning point …" label a line; "new line" or "full stop" separates points.
+   Dictated text replaces the report sentences on that slide, and the report moves to the
+   speaker notes. Use dictation that runs on the computer itself (locally installed Dragon, or
+   Windows Voice access), never an online dictation service.
 5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
    Place and click where each frame sits; the deck gets one co-registration slide with arrows
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
