@@ -75,7 +75,8 @@ jobs:
             $r += 'PASS  launcher started Edge as an app window'
             $want = 'file:///C:/PCI%20Test/Dr%20Test/PCI-Case-Deck/PCI-Case-Deck.html'
             $r += $(if ($cl.Contains($want)) { "PASS  launcher opened the right file ($want)" } else { "FAIL  launcher URL: $cl" })
-            foreach ($f in '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-extensions', '--disable-sync', '--disable-background-networking', 'PCICaseDeck\EdgeProfile') {
+            $r += $(if ($cl -match '--host-resolver-rules="?MAP \* ~NOTFOUND"?') { 'PASS  launcher setting present: --host-resolver-rules=MAP * ~NOTFOUND (all internet name lookups blocked)' } else { 'FAIL  launcher setting missing: --host-resolver-rules' })
+            foreach ($f in '--disable-extensions', '--disable-sync', '--disable-background-networking', 'PCICaseDeck\EdgeProfile') {
               $r += $(if ($cl.Contains($f)) { "PASS  launcher setting present: $f" } else { "FAIL  launcher setting missing: $f" })
             }
             Start-Sleep 8
