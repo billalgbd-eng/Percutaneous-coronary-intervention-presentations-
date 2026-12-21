@@ -26,6 +26,9 @@ Use
   3. Check the slide preview, then Export: the .pptx goes to your Downloads folder.
 
 Keep it confidential
+  - Every start is blank. Nothing about a case is saved on the computer; closing the
+    window erases it (the app asks first). To keep your work, use "Save case file"
+    (text and settings only, no images) and keep that file somewhere private.
   - Keep patient files on this computer. Do not put them on Google Drive, email or USB
     sticks you share.
   - Name files by step, never by patient (01 pre angio.avi, not SMITH_J.avi).

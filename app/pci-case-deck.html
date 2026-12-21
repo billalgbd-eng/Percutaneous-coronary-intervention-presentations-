@@ -154,7 +154,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
       <label for="f-report">Procedure report: paste it here and the Story step matches its sentences to your clips</label><textarea id="f-report" style="min-height:120px"></textarea>
       <label for="f-tags">Tags for your library, e.g. CTO, RCA, retrograde</label><input type="text" id="f-tags">
       <label for="f-points">Learning points, one per line</label><textarea id="f-points" style="min-height:96px"></textarea>
-      <p class="note">Your text is kept as a draft in this browser only. <button class="btn sm" id="clearcase">Clear case</button></p>
+      <p class="note" id="draftnote">Your text is kept as a draft in this browser only. <button class="btn sm" id="clearcase">Clear case</button></p>
       <p class="note">A case file keeps the text, tags, order, captions, storyboard and IVUS map (no images). Open it later and drop the same files back in to rebuild the deck. <button class="btn sm" id="savecase">Save case file</button> <button class="btn sm" id="opencase">Open case file</button><input type="file" id="casefile" accept=".json,application/json" hidden></p>
       <div class="status" id="casestatus"></div>
     </div>
@@ -255,8 +255,12 @@ const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade 
 let kase = {}, clips = [], story = null, step = 'case', seq = 0, assign = {}, unplaced = [], left = [], moved = false, ivmap = {ref: null, pts: {}}, placing = null, pending = null;
 let boxes = [];
 const CORNERS = [{x:0,y:0,w:.36,h:.08},{x:.64,y:0,w:.36,h:.08}];
-const store = { get(k){ try { return JSON.parse(localStorage.getItem('pcideck:'+k)); } catch { return null; } },
-                set(k,v){ try { localStorage.setItem('pcideck:'+k, JSON.stringify(v)); } catch {} } };
+// Offline app: case content (text, report, dictation, storyboard) lives in memory only and is gone when the window
+// closes. Only settings without patient data are kept: redaction box positions and your vocabulary.
+const PRIVATE = !window.claude, VOLATILE = ['case', 'story'];
+const store = { get(k){ if (PRIVATE && VOLATILE.includes(k)) return null; try { return JSON.parse(localStorage.getItem('pcideck:'+k)); } catch { return null; } },
+                set(k,v){ if (PRIVATE && VOLATILE.includes(k)) return; try { localStorage.setItem('pcideck:'+k, JSON.stringify(v)); } catch {} } };
+if (PRIVATE) VOLATILE.forEach(k => { try { localStorage.removeItem('pcideck:' + k); } catch {} });   // wipe drafts left by older versions
 
 /* ---------- AVI reading (RIFF; MJPEG or uncompressed DIB) ---------- */
 const STD_DHT = Uint8Array.from(atob('/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6'), c => c.charCodeAt(0));
@@ -1342,11 +1346,15 @@ $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.
 FIELDS.forEach(k => $('#f-' + k).addEventListener('input', e => { kase[k] = e.target.value; store.set('case', kase); if (k === 'report') { moved = false; automatch(); } if (k === 'dictation') { dictStatus(); if (!$('#slidetext').open) renderStory(); } renderDeck(); }));
 $('#clearcase').onclick = () => { kase = Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])); story = null; store.set('case', kase); store.set('story', null); FIELDS.forEach(k => $('#f-' + k).value = kase[k]); renderDeck(); };
 
-kase = store.get('case') || {...SAMPLE};
+kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});
+if (PRIVATE) {
+  $('#draftnote').firstChild.textContent = 'Nothing is saved on this computer: every start is blank and closing the window erases the case. Use Save case file to keep your work. ';
+  addEventListener('beforeunload', e => { if (clips.length || FIELDS.some(k => k !== 'date' && String(kase[k] || '').trim())) { e.preventDefault(); e.returnValue = ''; } });   // ask before a stray close loses work
+}
 story = store.get('story');
 boxes = store.get('boxes') || CORNERS.map(b => ({...b}));
 FIELDS.forEach(k => $('#f-' + k).value = kase[k] || '');
-addSamples(); match(); renderClips(); renderDeck();
+if (!PRIVATE) addSamples(); match(); renderClips(); renderDeck();
 clips.forEach(refreshThumb);
 show(['case','clips','ivus','story','export'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'case');
 if (!window.claude) $('#offline').hidden = false;

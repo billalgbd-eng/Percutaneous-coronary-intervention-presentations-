@@ -78,6 +78,10 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
 6. **Export**: the deck is saved to your downloads folder.
 
+**Blank start (offline app).** Case text, report, dictation and storyboard are held in memory
+only: every start is blank, nothing about a case is written to the computer, and closing the
+window erases it (the app asks first). Only redaction-box positions and your vocabulary are kept.
+
 **Case files** (`.pcicase.json`, Case step) keep the text, tags, order, captions, storyboard and
 IVUS map, never images. Open one and drop the same files back in to rebuild or re-style a deck.
 Tags are also written into the PowerPoint's Subject field, so Windows search finds decks by tag.
