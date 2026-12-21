@@ -78,6 +78,17 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
 6. **Export**: the deck is saved to your downloads folder.
 
+**DICOM: the whole study in one go.** Export the study from Synapse (or the cath-lab system) as
+DICOM to a folder, then choose that folder. Runs appear in acquisition order, captioned with their
+projection (LAO 30 CAU 25) and played at their recorded frame rate. **Pick runs** shows every run
+as a tile: click to keep or skip, hover to play; only kept runs are converted and become slides.
+Test shots under 8 frames start skipped; ECGs, reports and dose objects are ignored; screen captures
+are flagged because they can show patient details. Supported: uncompressed, RLE, JPEG baseline,
+JPEG lossless, JPEG-LS and JPEG 2000 (decoders built in, offline). Not yet: 12-bit JPEG extended.
+Only image tags are read; patient name, ID, birth date and other identifying fields are skipped
+unread. Frames are read from disk on demand, so a 50-run study (~850 MB) opens in seconds.
+Test data: `tests/fixtures/make_dicom.py` builds a synthetic study shaped like a Synapse export.
+
 **Concise slide text.** Dictated sentences are condensed into slide bullets: filler and
 narration removed ("so basically we went ahead and…"), findings as "IVUS: …", "so we did X"
 as "→ X", standard notation (4.0 × 23 mm, 16 atm, MSA, NC, DEB, LCx). The condenser only

@@ -35,6 +35,8 @@ LIBS = {
     "mp4-muxer.js": "mp4-muxer.js",
     "pako_inflate.min.js": "pako_inflate.min.js",
     "UTIF.js": "UTIF.js",
+    "openjpegwasm_decode.js": "openjpegwasm_decode.js",   # DICOM JPEG 2000
+    "charlswasm_decode.js": "charlswasm_decode.js",       # DICOM JPEG-LS
 }
 
 
@@ -58,9 +60,25 @@ def main() -> None:
     page = page.replace("__SPEECH_SHA__", sha_file.read_text().strip())
 
     page, n = re.subn(r'<script src="(https://[^"]+)"></script>', inline, page)
+
+    # ES-module libraries: the page imports them from a CDN online; offline they are inlined as classic scripts
+    def module(m: re.Match) -> str:
+        code = (VENDOR / m.group(1)).read_text(encoding="utf-8").replace("</script", "<\\/script")
+        return f"<script>/* {m.group(1)} (see app/vendor for licence) */\n{code}\n</script>"
+    page, k = re.subn(r'<script type="module" data-vendor="([^"]+)">.*?</script>', module, page, flags=re.S)
+    if k != 1:
+        sys.exit(f"expected 1 module library, inlined {k}")
+
+    # WebAssembly decoders: carried inside the page as base64 data (never executed as script)
+    def wasm(m: re.Match) -> str:
+        data = base64.b64encode((VENDOR / m.group(2)).read_bytes()).decode("ascii")
+        return f'<script type="application/octet-stream" id="{m.group(1)}">{data}</script>'
+    page, w = re.subn(r'<script type="application/octet-stream" id="(wasm-[a-z0-9]+)" data-src="https://[^"]+/([^"/]+)"></script>', wasm, page)
+    if w != 2:
+        sys.exit(f"expected 2 WebAssembly decoders, embedded {w}")
     if n != len(LIBS):
         sys.exit(f"expected {len(LIBS)} external scripts, inlined {n}")
-    if re.search(r'(src|href)="https?://', page):
+    if re.search(r'(src|href)="https?://', page) or "cdn.jsdelivr" in page or "cdnjs.cloudflare" in page:
         sys.exit("an external reference is still in the page")
 
     doc = ("<!doctype html><html lang=en><head><meta charset=utf-8>"

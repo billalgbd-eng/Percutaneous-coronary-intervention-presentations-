@@ -45,6 +45,13 @@ input:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--red) 55%,tr
 .drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mute);cursor:pointer;background:var(--field)}
 .drop.over{border-color:var(--red);color:var(--ink)}
 .drop strong{color:var(--ink);font-weight:600}
+#pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.tile{position:relative;display:block;padding:0;border:2px solid var(--accent,#4c8dff);border-radius:8px;background:#000;overflow:hidden;cursor:pointer;color:#fff;text-align:left;font:inherit}
+.tile[aria-pressed=false]{border-color:var(--line);opacity:.4}
+.tile canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain}
+.tile span{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:11px;line-height:1.3;background:rgba(0,0,0,.65)}
+.tile b{position:absolute;top:4px;right:4px;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.7)}
+.tile i{position:absolute;top:4px;left:4px;font-style:normal;font-size:10px;padding:1px 5px;border-radius:4px;background:#b3261e}
 .clip{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-top:10px}
 .clip.dragging{opacity:.4}
 .clip canvas{width:132px;aspect-ratio:1;background:#000;border-radius:6px;display:block;cursor:pointer}
@@ -163,12 +170,17 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
       <h2>Clips</h2>
       <p class="lede">Load the whole case folder at once. Number and name the files and the app does the rest: <code>01 pre-angio</code>, <code>06 ballooning pre-stent</code>, <code>08 stent 1 positioning</code>, <code>11 post-dilatation</code>, <code>12 IVUS post</code>. The number sets the order; the words set the phase tag and the caption. Fix anything by tapping a tag or dragging. Click a thumbnail to play it; the slider sets the poster frame.</p>
       <p><button class="btn primary" id="pickfolder">Choose case folder</button> <span class="note">A <code>.txt</code> file in the folder is used as the procedure report.</span></p>
-      <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop a folder or files here</strong> or click to choose files<br><span style="font-size:13px">AVI (MJPEG or uncompressed), MP4, MOV, WebM, JPEG, PNG, TIFF (single or multi-frame)</span></div>
-      <div class="sortrow"><label for="sortby" style="margin:0">Order</label><select id="sortby"><option value="name">By filename (series number)</option><option value="time">By file time</option><option value="dropped">As dropped</option><option value="manual">Manual</option></select></div>
+      <div class="drop" id="drop" tabindex="0" role="button"><strong>Drop a folder or files here</strong> or click to choose files<br><span style="font-size:13px">A DICOM export of the whole study (Synapse: export to folder or CD), or AVI, MP4, MOV, WebM, JPEG, PNG, TIFF</span></div>
+      <div class="sortrow"><label for="sortby" style="margin:0">Order</label><select id="sortby"><option value="name">By filename (series number)</option><option value="time">By acquisition / file time</option><option value="dropped">As dropped</option><option value="manual">Manual</option></select></div>
       <div class="status" id="ordercheck"></div>
       <div class="status" id="filestatus"></div>
       <input type="file" id="folder" webkitdirectory multiple hidden>
       <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,.tif,.tiff,video/*,image/*" hidden>
+      <div id="picker" hidden>
+        <h3 style="margin:18px 0 4px">Pick runs <span class="note" id="pickcount"></span></h3>
+        <p class="note" style="margin:0 0 8px">Every run in time order. Click a run to keep or skip it; hover (or tap ▶) to play. Only kept runs are converted and become slides. Very short runs (test shots) start skipped. <button class="btn sm" id="keepall">Keep all</button> <button class="btn sm" id="skipall">Skip all</button></p>
+        <div id="pickgrid"></div>
+      </div>
       <div id="cliplist"></div>
       <details id="redactbox" open>
         <summary>Hide burned-in text</summary>
@@ -234,6 +246,11 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-openjpeg@1.3.6/dist/openjpegwasm_decode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-charls@1.2.7/dist/charlswasm_decode.js"></script>
+<script type="module" data-vendor="jpeg-lossless.js">import {Decoder} from 'https://cdn.jsdelivr.net/npm/jpeg-lossless-decoder-js@2.1.2/release/lossless-min.js'; window.JpegLosslessDecoder = Decoder;</script>
+<script type="application/octet-stream" id="wasm-j2k" data-src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-openjpeg@1.3.6/dist/openjpegwasm_decode.wasm"></script>
+<script type="application/octet-stream" id="wasm-jls" data-src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-charls@1.2.7/dist/charlswasm_decode.wasm"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -363,6 +380,174 @@ function rawToImageData(info, f) {
   return out;
 }
 
+/* ---------- DICOM: whole-study exports (Synapse and other PACS) ----------
+   Only the tags below are ever read. Patient name, ID, birth date and every other identifying field are
+   skipped unread, so they cannot reach a slide, a caption or the speaker notes. */
+const DCM_TS = {'1.2.840.10008.1.2': 'native', '1.2.840.10008.1.2.1': 'native', '1.2.840.10008.1.2.5': 'rle', '1.2.840.10008.1.2.4.50': 'jpeg',
+  '1.2.840.10008.1.2.4.57': 'jpegll', '1.2.840.10008.1.2.4.70': 'jpegll', '1.2.840.10008.1.2.4.80': 'jls', '1.2.840.10008.1.2.4.81': 'jls',
+  '1.2.840.10008.1.2.4.90': 'j2k', '1.2.840.10008.1.2.4.91': 'j2k'};
+const DCM_NAME = {native: 'uncompressed', rle: 'RLE', jpeg: 'JPEG', jpegll: 'JPEG lossless', jls: 'JPEG-LS', j2k: 'JPEG 2000'};
+const DCM_TAGS = {'00080008': 'ImageType', '00080016': 'SOPClass', '00080060': 'Modality', '0008103E': 'SeriesDesc', '00080022': 'AcqDate', '00080032': 'AcqTime',
+  '0008002A': 'AcqDT', '00080023': 'ContentDate', '00080033': 'ContentTime', '00082144': 'RecFps', '00180040': 'CineRate', '00181063': 'FrameTime',
+  '00181510': 'Primary', '00181511': 'Secondary', '00200011': 'Series', '00200013': 'Instance', '00280002': 'Spp', '00280004': 'Photo', '00280006': 'Planar',
+  '00280008': 'Frames', '00280010': 'Rows', '00280011': 'Cols', '00280100': 'BitsAlloc', '00280101': 'BitsStored', '00280103': 'PixRep', '00281050': 'WinC',
+  '00281051': 'WinW', '00280301': 'Burned'};
+const DCM_US = new Set(['00280002', '00280006', '00280010', '00280011', '00280100', '00280101', '00280103']);
+const DCM_LONG = new Set(['OB', 'OW', 'OF', 'SQ', 'UT', 'UN', 'UC', 'UR', 'OD', 'OL', 'OV', 'SV', 'UV']);
+const hex4 = n => n.toString(16).toUpperCase().padStart(4, '0');
+async function isDicom(f) { if (f.size < 132) return false; const b = new Uint8Array(await f.slice(128, 132).arrayBuffer()); return b[0] === 68 && b[1] === 73 && b[2] === 67 && b[3] === 77; }
+function dcmParse(buf, base = 0) {      // header up to Pixel Data; buf holds the file from byte `base`
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), len = buf.byteLength, v = {};
+  const hdr = (p, ex) => { const g = dv.getUint16(p, true), e = dv.getUint16(p + 2, true);
+    if (g === 0xFFFE || !ex) return {g, e, len: dv.getUint32(p + 4, true), hl: 8};
+    const vr = String.fromCharCode(u8[p + 4], u8[p + 5]);
+    return DCM_LONG.has(vr) ? {g, e, vr, len: dv.getUint32(p + 8, true), hl: 12} : {g, e, vr, len: dv.getUint16(p + 6, true), hl: 8}; };
+  const skipUndef = (p, ex) => { let depth = 1;
+    while (p + 8 <= len) { const h = hdr(p, ex);
+      if (h.g === 0xFFFE && (h.e === 0xE0DD || h.e === 0xE00D)) { p += 8; if (--depth === 0) return p; continue; }
+      if (h.len === 0xFFFFFFFF) { depth++; p += h.hl; continue; }
+      p += h.hl + h.len; }
+    return -1; };
+  const text = (p, n) => new TextDecoder('latin1').decode(u8.subarray(p, p + n)).replace(/[\0\s]+$/, '').trim();
+  let p = 132, ts = '1.2.840.10008.1.2.1';
+  while (p + 8 <= len && dv.getUint16(p, true) === 2) { const h = hdr(p, true); if (h.e === 0x10) ts = text(p + h.hl, h.len); p += h.hl + h.len; }
+  if (ts === '1.2.840.10008.1.2.2') throw new Error('big-endian DICOM is not supported; re-export as uncompressed or JPEG lossless');
+  if (ts === '1.2.840.10008.1.2.1.99') throw new Error('deflated DICOM is not supported; re-export without compression');
+  const ex = ts !== '1.2.840.10008.1.2';
+  while (p + 8 <= len) {
+    const h = hdr(p, ex), tag = hex4(h.g) + hex4(h.e);
+    if (tag === '7FE00010') {
+      if (h.len !== 0xFFFFFFFF) return {ts, v, pixel: {enc: false, off: base + p + h.hl, len: h.len}};
+      const q = p + h.hl; if (q + 8 > len) return {ts, v, more: true};
+      const bl = dv.getUint32(q + 4, true); if (q + 8 + bl > len) return {ts, v, more: true};
+      const bot = []; for (let k = 0; k < bl; k += 4) bot.push(dv.getUint32(q + 8 + k, true));
+      return {ts, v, pixel: {enc: true, frag0: base + q + 8 + bl, bot}};
+    }
+    if (h.len === 0xFFFFFFFF) { p = skipUndef(p + h.hl, ex); if (p < 0) return {ts, v, more: true}; continue; }
+    if (p + h.hl + h.len > len) return {ts, v, more: true};
+    const name = DCM_TAGS[tag];
+    if (name) v[name] = (h.vr ? h.vr === 'US' : DCM_US.has(tag)) ? dv.getUint16(p + h.hl, true) : text(p + h.hl, h.len);
+    p += h.hl + h.len;
+  }
+  return {ts, v, pixel: null};
+}
+function dcmItems(u8, at, stopAt = u8.length) {       // encapsulated fragments in a byte range → [{off, len}] relative to u8
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
+  for (let p = at; p + 8 <= stopAt;) { const g = dv.getUint16(p, true), e = dv.getUint16(p + 2, true), n = dv.getUint32(p + 4, true);
+    if (g !== 0xFFFE || e !== 0xE000) break; out.push({off: p + 8, len: n}); p += 8 + n; }
+  return out;
+}
+const num = x => { const n = parseFloat(String(x ?? '').split('\\')[0]); return isFinite(n) ? n : null; };
+const dcmTime = v => { const d = String(v.AcqDT || (v.AcqDate || v.ContentDate || '') + (v.AcqTime || v.ContentTime || '')).replace(/[^0-9.]/g, '');
+  if (d.length < 8) return null; const t = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(8, 10) || 0, +d.slice(10, 12) || 0, parseFloat(d.slice(12)) || 0);
+  return isFinite(t) ? t : null; };
+const projection = v => { const a = num(v.Primary), b = num(v.Secondary); if (a == null && b == null) return '';
+  const r = x => Math.round(Math.abs(x || 0)), p = Math.abs(a || 0) < 3 ? 'AP' : `${a > 0 ? 'LAO' : 'RAO'} ${r(a)}`, q = Math.abs(b || 0) < 3 ? '' : ` ${b > 0 ? 'CRA' : 'CAU'} ${r(b)}`;
+  return p === 'AP' && !q ? 'AP' : p + q; };
+async function dcmOpen(f) {
+  let size = Math.min(f.size, 4 << 20), buf = await f.slice(0, size).arrayBuffer(), d = dcmParse(buf);
+  if (d.more && size < f.size) { buf = await f.arrayBuffer(); d = dcmParse(buf); }
+  const v = d.v, sop = String(v.SOPClass || '');
+  if (sop === '1.2.840.10008.1.3.10') return {skip: 'index'};
+  if (!d.pixel) return {skip: 'object'};
+  const codec = DCM_TS[d.ts];
+  if (!codec) throw new Error(`compression ${d.ts === '1.2.840.10008.1.2.4.51' ? 'JPEG extended (12-bit)' : d.ts} is not supported yet; export this run uncompressed or as JPEG lossless`);
+  const rows = +v.Rows, cols = +v.Cols, spp = +v.Spp || 1, bits = +v.BitsAlloc || 8, n = Math.max(1, parseInt(v.Frames) || 1);
+  if (!rows || !cols) throw new Error('no image size in this DICOM file');
+  if (bits !== 8 && bits !== 16) throw new Error(`${bits}-bit pixels are not supported`);
+  const photo = String(v.Photo || 'MONOCHROME2').toUpperCase();
+  if (photo === 'PALETTE COLOR') throw new Error('palette-colour images are not supported');
+  const dc = {file: f, codec, rows, cols, spp, bits, n, photo, planar: +v.Planar === 1, signed: +v.PixRep === 1, stored: +v.BitsStored || bits,
+    win: num(v.WinW) ? [num(v.WinC), num(v.WinW)] : null, frames: []};
+  if (!d.pixel.enc) {
+    const fs = rows * cols * spp * bits / 8;
+    if (d.pixel.off + fs * n > f.size) throw new Error('this DICOM file is cut short');
+    for (let i = 0; i < n; i++) dc.frames.push({at: d.pixel.off + i * fs, end: d.pixel.off + (i + 1) * fs, raw: true});
+  } else if (d.pixel.bot.length === n && n > 1) {          // offset table: each frame is a byte range of fragments
+    const b = d.pixel.bot; for (let i = 0; i < n; i++) dc.frames.push({at: d.pixel.frag0 + b[i], end: i + 1 < n ? d.pixel.frag0 + b[i + 1] : f.size});
+  } else {                                                   // no offset table: read the fragment list once
+    const all = new Uint8Array(await f.slice(d.pixel.frag0).arrayBuffer()), fr = dcmItems(all, 0);
+    const abs = x => ({at: d.pixel.frag0 + x.off - 8, end: d.pixel.frag0 + x.off + x.len});
+    if (n === 1) dc.frames.push({at: abs(fr[0]).at, end: abs(fr[fr.length - 1]).end});
+    else if (fr.length === n) fr.forEach(x => dc.frames.push(abs(x)));
+    else { const start = x => (all[x.off] === 0xFF && (all[x.off + 1] === 0xD8 || all[x.off + 1] === 0x4F));
+      fr.forEach(x => { if (start(x) || !dc.frames.length) dc.frames.push(abs(x)); else dc.frames[dc.frames.length - 1].end = abs(x).end; }); }
+    if (dc.frames.length !== n) throw new Error(`expected ${n} frames, found ${dc.frames.length}`);
+  }
+  const fps = num(v.RecFps) || num(v.CineRate) || (num(v.FrameTime) ? 1000 / num(v.FrameTime) : 0);
+  const mod = String(v.Modality || '').toUpperCase(), ivus = /IVUS|IVOCT|^OCT$/.test(mod) || /^1\.2\.840\.10008\.5\.1\.4\.1\.1\.(3\.|6\.|14\.)/.test(sop);
+  const capture = /^1\.2\.840\.10008\.5\.1\.4\.1\.1\.7/.test(sop), burned = capture || /YES/i.test(v.Burned || '');
+  const desc = String(v.SeriesDesc || ''), safeDesc = desc && !nameRisk(desc) && desc.length < 40 ? desc : '';
+  return {dc, fps: fps ? Math.max(1, Math.min(60, Math.round(fps))) : 15, fpsKnown: !!fps, time: dcmTime(v), series: num(v.Series), instance: num(v.Instance),
+    caption: ivus ? (safeDesc || 'IVUS') : capture ? 'Screen capture' : projection(v) || safeDesc, phase: ivus ? 'IVUS' : '', burned, kind: n > 1 ? 'video' : 'image'};
+}
+async function dcmBytes(dc, i) {
+  const fr = dc.frames[i], u8 = new Uint8Array(await dc.file.slice(fr.at, fr.end).arrayBuffer());
+  if (fr.raw) return u8;
+  const parts = dcmItems(u8, 0); if (parts.length === 1) return u8.subarray(parts[0].off, parts[0].off + parts[0].len);
+  const out = new Uint8Array(parts.reduce((a, x) => a + x.len, 0)); let k = 0; for (const x of parts) { out.set(u8.subarray(x.off, x.off + x.len), k); k += x.len; } return out;
+}
+function rleDecode(raw, dc) {
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), ns = dv.getUint32(0, true), offs = [];
+  for (let k = 0; k < ns; k++) offs.push(dv.getUint32(4 + 4 * k, true)); offs.push(raw.length);
+  const n = dc.rows * dc.cols, segs = offs.slice(0, ns).map((o, k) => { const seg = new Uint8Array(n); let p = o, q = 0; const end = offs[k + 1];
+    while (p < end && q < n) { let c = raw[p++]; if (c < 128) { seg.set(raw.subarray(p, p + c + 1), q); q += c + 1; p += c + 1; } else if (c > 128) { seg.fill(raw[p++], q, q + 257 - c); q += 257 - c; } }
+    return seg; });
+  if (dc.bits === 8) { if (ns === 1) return segs[0]; const out = new Uint8Array(n * ns); segs.forEach((s, k) => out.set(s, k * n)); return out; }   // colour: one plane per segment
+  if (ns !== 2) throw new Error('16-bit colour RLE is not supported');
+  const out = dc.signed ? new Int16Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) out[i] = segs[0][i] << 8 | segs[1][i]; return out;
+}
+const wasmCodecs = {};
+async function wasmCodec(kind) {
+  if (wasmCodecs[kind]) return wasmCodecs[kind];
+  const el = document.getElementById('wasm-' + kind), b64 = el && el.textContent.trim();
+  const bin = b64 ? Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)) : new Uint8Array(await (await fetch(el.dataset.src)).arrayBuffer());
+  const make = kind === 'j2k' ? window.OpenJPEGWASM : window.CharLSWASM; if (!make) throw new Error('the decoder for this compression is missing');
+  return (wasmCodecs[kind] = await make({wasmBinary: bin}));
+}
+async function wasmDecode(kind, bytes) {
+  const m = await wasmCodec(kind), dec = kind === 'j2k' ? new m.J2KDecoder() : new m.JpegLSDecoder();
+  try { dec.getEncodedBuffer(bytes.length).set(bytes); dec.decode(); const fi = dec.getFrameInfo(), out = dec.getDecodedBuffer(), copy = out.slice().buffer;
+    return {px: fi.bitsPerSample > 8 ? (fi.isSigned ? new Int16Array(copy) : new Uint16Array(copy)) : new Uint8Array(copy), comps: fi.componentCount}; }
+  finally { dec.delete(); }
+}
+function dcmImage(px, dc, planar) {
+  const W = dc.cols, H = dc.rows, n = W * H, img = new ImageData(W, H), o = img.data;
+  if (dc.spp === 3) {
+    const ybr = dc.photo === 'YBR_FULL' && (dc.codec === 'native' || dc.codec === 'rle');
+    for (let i = 0; i < n; i++) { let r, g, b; if (planar) { r = px[i]; g = px[i + n]; b = px[i + 2 * n]; } else { r = px[3 * i]; g = px[3 * i + 1]; b = px[3 * i + 2]; }
+      if (ybr) { const y = r, cb = g - 128, cr = b - 128; r = y + 1.402 * cr; g = y - .344136 * cb - .714136 * cr; b = y + 1.772 * cb; }
+      o[4 * i] = r; o[4 * i + 1] = g; o[4 * i + 2] = b; o[4 * i + 3] = 255; }
+    return img;
+  }
+  if (!dc.lut) {        // one grey scale for the whole run, so a cine doesn't flicker
+    let lo, hi;
+    if (dc.win) { lo = dc.win[0] - dc.win[1] / 2; hi = dc.win[0] + dc.win[1] / 2; }
+    else if (dc.bits === 8 && !(px instanceof Uint16Array) && !(px instanceof Int16Array)) { lo = 0; hi = 255; }
+    else { lo = Infinity; hi = -Infinity; for (let i = 0; i < n; i += 7) { const x = px[i]; if (x < lo) lo = x; if (x > hi) hi = x; } }
+    const off = dc.signed ? 32768 : 0, size = px instanceof Uint8Array ? 256 : 65536, lut = new Uint8Array(size), inv = dc.photo === 'MONOCHROME1';
+    for (let x = 0; x < size; x++) { let y = ((x - off) - lo) / Math.max(1, hi - lo) * 255; y = y < 0 ? 0 : y > 255 ? 255 : y; lut[x] = inv ? 255 - y : y; }
+    dc.lut = lut; dc.lutOff = off;
+  }
+  const lut = dc.lut, off = dc.lutOff;
+  for (let i = 0; i < n; i++) { const y = lut[px[i] + off]; o[4 * i] = o[4 * i + 1] = o[4 * i + 2] = y; o[4 * i + 3] = 255; }
+  return img;
+}
+async function dcmFrame(c, i) {
+  const dc = c.dcm, raw = await dcmBytes(dc, i);
+  if (dc.codec === 'jpeg') return createImageBitmap(new Blob([raw], {type: 'image/jpeg'}));
+  let px, planar = dc.planar;
+  if (dc.codec === 'native') px = dc.bits === 16 ? (dc.signed ? new Int16Array(raw.slice().buffer) : new Uint16Array(raw.slice().buffer)) : raw;
+  else if (dc.codec === 'rle') { px = rleDecode(raw, dc); planar = true; }
+  else if (dc.codec === 'jpegll') { if (!window.JpegLosslessDecoder) throw new Error('the JPEG lossless decoder is missing');
+    px = new window.JpegLosslessDecoder().decode(raw.slice().buffer, 0, raw.length, dc.bits === 16 ? 2 : 1);
+    if (dc.signed && px instanceof Uint16Array) px = new Int16Array(px.buffer); }
+  else { const r = await wasmDecode(dc.codec, raw); px = r.px; planar = false; }
+  return createImageBitmap(dcmImage(px, dc, planar));
+}
+
+if (location.hash === '#selftest') window.__pciTest = {isDicom, dcmOpen, dcmFrame, DCM_NAME};   // used by the automated tests only
+
 /* ---------- frame sources: one interface for AVI, browser video, still, sample ---------- */
 async function frameOf(c, i) {
   i = Math.max(0, Math.min(c.n - 1, i | 0));
@@ -373,6 +558,7 @@ async function frameOf(c, i) {
   else if (c.src === 'video') img = await seek(c, i / c.fps);
   else if (c.src === 'tiff') img = await createImageBitmap(tiffFrame(c.tif, i));
   else if (c.src === 'image') img = c.img;
+  else if (c.src === 'dicom') img = await dcmFrame(c, i);
   else img = synth(c, i);
   c.cache = {i, img: img};
   return img;
@@ -422,8 +608,7 @@ async function refreshThumb(c) {
   cv.width = Math.round(c.w * s); cv.height = Math.round(c.h * s);
   paint(cv.getContext('2d'), img, cv.width, cv.height);
   c.thumb = cv.toDataURL('image/jpeg', .85);
-  const el = document.querySelector(`[data-id="${c.id}"] canvas`);
-  if (el) { el.width = cv.width; el.height = cv.height; el.getContext('2d').drawImage(cv, 0, 0); }
+  document.querySelectorAll(`[data-id="${c.id}"] canvas`).forEach(el => { if (c.playing) return; el.width = cv.width; el.height = cv.height; el.getContext('2d').drawImage(cv, 0, 0); });
   renderDeck();
 }
 
@@ -452,9 +637,9 @@ function nameInfo(name) {
 async function addFiles(list) {
   if (clips.some(c => c.sample)) { clips = clips.filter(c => !c.sample); story = null; store.set('story', null);
     if (kase.title === SAMPLE.title && kase.report === SAMPLE.report) $('#clearcase').click(); }   // never let the made-up sample text into a real deck
-  const tally = {n: 0, tagged: 0, risky: 0, other: 0, report: ''};
+  const tally = {n: 0, tagged: 0, risky: 0, other: 0, report: '', dicom: 0, objects: 0, skipped: 0, burned: 0, nofps: 0};
   list = list.filter(f => !/^\./.test(f.name));                     // .DS_Store and other hidden files
-  const txt = list.filter(f => /\.txt$/i.test(f.name));
+  const txt = list.filter(f => /\.txt$/i.test(f.name) && !/^(?:readme|read me|license|licence|copying|autorun|index|notice)\b/i.test(f.name));   // not a CD's own read-me
   if (txt.length === 1) {                                         // the report can travel in the folder
     const raw = await txt[0].arrayBuffer(); let text;            // Windows reporting systems often save ANSI, not UTF-8
     try { text = new TextDecoder('utf-8', {fatal: true}).decode(raw); } catch { text = new TextDecoder('windows-1252').decode(raw); }
@@ -463,7 +648,7 @@ async function addFiles(list) {
   }
   for (const f of list) {
     const ext = f.name.split('.').pop().toLowerCase();
-    if (ext === 'txt') continue;
+    if (ext === 'txt' || /^dicomdir$/i.test(f.name)) continue;
     const c = {id: 'c' + (++seq), name: f.name, phase: '', caption: '', poster: 0, err: '', mtime: f.lastModified || 0, dropped: seq};
     try {
       if (ext === 'avi') {
@@ -481,9 +666,19 @@ async function addFiles(list) {
       } else if (f.type.startsWith('image') || ['jpg','jpeg','png'].includes(ext)) {
         const img = await createImageBitmap(f);
         Object.assign(c, {src: 'image', kind: 'image', img, w: img.width, h: img.height, n: 1, label: 'Still'});
+      } else if (await isDicom(f)) {
+        const m = await dcmOpen(f);
+        if (m.skip) { if (m.skip === 'object') tally.objects++; continue; }
+        Object.assign(c, {src: 'dicom', dcm: m.dc, kind: m.kind, w: m.dc.cols, h: m.dc.rows, fps: m.fps, n: m.dc.n, phase: m.phase, caption: m.caption, burned: m.burned,
+          mtime: m.time ?? c.mtime, series: m.series, label: `DICOM · ${DCM_NAME[m.dc.codec]}${m.kind === 'video' ? (m.fpsKnown ? '' : ' · frame rate assumed') : ' · still'}${m.burned ? ' · may show patient details' : ''}`});
+        const rel = (f.webkitRelativePath || f.name).split('/'); if (rel.length > 1) c.name = rel.slice(-2).join(' / ');   // "SE000003 / IM000001"
+        c.when = m.time ? new Date(m.time).toISOString().slice(11, 16) : '';
+        if (m.kind === 'video' && m.dc.n < 8) { c.skip = true; tally.skipped++; }        // a test shot, not a run
+        tally.dicom++; if (m.burned) tally.burned++; if (!m.fpsKnown && m.kind === 'video') tally.nofps++;
+        await frameOf(c, 0);
       } else { tally.other++; continue; }
       c.poster = Math.floor(c.n * .5);
-      const info = nameInfo(f.name); c.num = info.num; tally.n++;
+      const info = c.src === 'dicom' ? {num: null} : nameInfo(f.name); c.num = info.num; tally.n++;
       if (info.phase && !c.phase) { c.phase = info.phase; tally.tagged++; }
       if (info.caption && !c.caption) c.caption = info.caption;
       if (info.risky) tally.risky++;
@@ -493,15 +688,22 @@ async function addFiles(list) {
     if (!c.err) await refreshThumb(c);
   }
   if (!pending && usable().some(c => c.num != null)) $('#sortby').value = 'name';
+  else if (!pending && tally.dicom) $('#sortby').value = 'time';
   if (pending) applyPending(); else sortClips();
   drawRedact();
   const msg = [`${tally.n} clip${tally.n === 1 ? '' : 's'} added`];
-  if (tally.n) msg.push(tally.tagged === tally.n ? 'all tagged from their names' : `${tally.tagged} tagged from their names, ${tally.n - tally.tagged} need a tag (tap one below)`);
+  const named = tally.n - tally.dicom;
+  if (named) msg.push(tally.tagged === named ? 'all tagged from their names' : `${tally.tagged} tagged from their names, ${named - tally.tagged} need a tag (tap one below)`);
   if (tally.risky) msg.push(`${tally.risky} name${tally.risky > 1 ? 's' : ''} not used as caption: may contain a name or number`);
+  if (tally.dicom) msg.push(`${tally.dicom} DICOM run${tally.dicom > 1 ? 's' : ''} in acquisition order, captioned with their projection`);
+  if (tally.skipped) msg.push(`${tally.skipped} test shot${tally.skipped > 1 ? 's' : ''} skipped (under 8 frames; click to keep)`);
+  if (tally.burned) msg.push(`${tally.burned} screen capture${tally.burned > 1 ? 's' : ''} may show patient details: check the black boxes or skip ${tally.burned > 1 ? 'them' : 'it'}`);
+  if (tally.nofps) msg.push(`frame rate missing in ${tally.nofps} run${tally.nofps > 1 ? 's' : ''}: 15 fps assumed`);
+  if (tally.objects) msg.push(`${tally.objects} non-image DICOM object${tally.objects > 1 ? 's' : ''} (ECG, reports, dose) ignored`);
   if (tally.other) msg.push(`${tally.other} other file${tally.other > 1 ? 's' : ''} ignored`);
   if (tally.report === 'loaded') msg.push('report loaded from the .txt file');
   if (tally.report === 'kept') msg.push('a .txt report was found but the report box already has text; Clear case first to use it');
-  $('#filestatus').className = 'status' + (tally.risky ? ' bad' : ''); $('#filestatus').textContent = msg.join(' · ') + '.';
+  $('#filestatus').className = 'status' + (tally.risky || tally.burned ? ' bad' : ''); $('#filestatus').textContent = msg.join(' · ') + '.';
 }
 function addSamples() {
   [['01_dual_injection.avi','Baseline','Dual injection: proximal RCA CTO, septal collaterals from LAD'],
@@ -525,8 +727,10 @@ function orderCheck() {        // multi-vessel cases cycle through phases; only 
 }
 function renderClips() {
   orderCheck();
-  $('#nclips').textContent = clips.filter(c => !c.err).length || '';
-  $('#cliplist').innerHTML = clips.map((c, i) => c.err ? `
+  $('#nclips').textContent = usable().length || '';
+  renderPicker();
+  const nskip = clips.filter(c => c.skip && !c.err).length;
+  $('#cliplist').innerHTML = (nskip ? `<p class="note" style="margin:14px 0 0">${nskip} skipped run${nskip > 1 ? 's' : ''} not shown here; click ${nskip > 1 ? 'them' : 'it'} in Pick runs to bring ${nskip > 1 ? 'them' : 'it'} back.</p>` : '') + clips.map((c, i) => c.skip && !c.err ? '' : c.err ? `
     <div class="clip" data-id="${c.id}" style="grid-template-columns:1fr"><div><span class="tag err">Can't use</span> ${esc(c.err)}
     <div class="tools"><button class="btn sm" data-act="del">Remove</button></div></div></div>` : `
     <div class="clip" data-id="${c.id}" draggable="true">
@@ -544,6 +748,22 @@ function renderClips() {
   clips.forEach(c => { if (c.thumb) { const el = document.querySelector(`[data-id="${c.id}"] canvas`), im = new Image(); im.onload = () => { el.width = im.width; el.height = im.height; el.getContext('2d').drawImage(im, 0, 0); }; im.src = c.thumb; } });
 }
 const clipOf = el => clips.find(c => c.id === el.closest('.clip')?.dataset.id);
+function renderPicker() {
+  const all = clips.filter(c => !c.err), el = $('#picker');
+  el.hidden = !(all.some(c => c.src === 'dicom') || all.length >= 8); if (el.hidden) return;
+  $('#pickcount').textContent = `· ${all.filter(c => !c.skip).length} of ${all.length} kept`;
+  $('#pickgrid').innerHTML = all.map(c => `<button class="tile" data-id="${c.id}" aria-pressed="${!c.skip}" title="${c.skip ? 'Skipped: click to keep' : 'Kept: click to skip'}"><canvas width="132" height="132"></canvas>${c.burned ? '<i>check text</i>' : ''}<b>${c.kind === 'video' ? (c.n / c.fps).toFixed(1) + ' s' : 'still'}</b><span>${esc([c.when, c.caption || c.phase].filter(Boolean).join(' · ') || c.name)}</span></button>`).join('');
+  all.forEach(c => { if (!c.thumb) return; const cv = document.querySelector(`#pickgrid [data-id="${c.id}"] canvas`), im = new Image();
+    im.onload = () => { cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); }; im.src = c.thumb; });
+}
+$('#pickgrid').addEventListener('click', e => { const t = e.target.closest('.tile'), c = t && clips.find(x => x.id === t.dataset.id); if (!c) return;
+  c.skip = !c.skip; c.playing = false; moved = false; automatch(); renderClips(); renderDeck(); });
+$('#pickgrid').addEventListener('mouseover', e => { const t = e.target.closest('.tile'), c = t && clips.find(x => x.id === t.dataset.id);
+  if (c && c.kind === 'video' && !c.playing) play(c, t.querySelector('canvas')); });
+$('#pickgrid').addEventListener('mouseout', e => { const t = e.target.closest('.tile'), c = t && clips.find(x => x.id === t.dataset.id);
+  if (c && !t.contains(e.relatedTarget)) c.playing = false; });
+$('#keepall').onclick = () => { clips.forEach(c => c.skip = false); automatch(); renderClips(); renderDeck(); };
+$('#skipall').onclick = () => { clips.forEach(c => c.skip = true); automatch(); renderClips(); renderDeck(); };
 $('#cliplist').addEventListener('input', e => {
   const c = clipOf(e.target); if (!c) return;
   if (e.target.dataset.k) { c[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'phase') automatch(); renderDeck(); }
@@ -736,7 +956,7 @@ $('#rematch').onclick = () => { moved = false; const how = match(); story = null
 
 /* ---------- story: template, Claude, editor ---------- */
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
-const usable = () => clips.filter(c => !c.err);
+const usable = () => clips.filter(c => !c.err && !c.skip);
 /* ---------- dictation: "slide 5 … next slide … learning points …" → text for each slide ---------- */
 const NUMWORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
 const TENS = {twenty: 20, thirty: 30, forty: 40};

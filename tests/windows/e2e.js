@@ -129,6 +129,42 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok((await p.inputValue('#f-title')) === '' && (await p.$$('.clip')).length === 0, 'reopens blank');
   ok(errs.length === 0, 'no errors in the page', errs.slice(0, 3).join(' | '));
 
+  // 8. DICOM: a whole synthetic study shaped like a Synapse export (fake patient name/ID in every file)
+  const STUDY = path.join(FIX, 'dicom-study'), REF = path.join(FIX, 'dicom-study-ref');
+  const d = await ctx.newPage(); const derrs = []; d.on('pageerror', e => derrs.push(e.message)); d.on('dialog', x => x.accept());
+  await d.goto(URL_ + '#selftest', {timeout: 180000}); await d.waitForTimeout(1500);
+  await d.click('#tabs button[data-step=clips]'); t = Date.now();
+  await d.setInputFiles('#folder', STUDY);
+  await d.waitForFunction(() => /added/.test(document.querySelector('#filestatus').textContent), null, {timeout: 300000});
+  const dstat = await d.textContent('#filestatus');
+  ok(/12 DICOM runs/.test(dstat) && /1 test shot skipped/.test(dstat) && /non-image/.test(dstat), 'DICOM study: runs read, test shot skipped, ECG object ignored', `${Date.now() - t} ms`);
+  const tiles = await d.$$eval('#pickgrid .tile span', e => e.map(x => x.textContent));
+  ok(tiles.slice(1, 4).join(' | ') === '09:01 · LAO 30 CAU 25 | 09:02 · RAO 20 CRA 30 | 09:03 · AP CRA 40', 'DICOM runs in acquisition order with projection captions', tiles.slice(0, 5).join(' | '));
+  await d.evaluate(() => { for (const id of ['reftest', 'dirtest']) { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = id; if (id === 'dirtest') i.webkitdirectory = true; document.body.append(i); } });
+  await d.setInputFiles('#reftest', fs.readdirSync(REF).map(f => path.join(REF, f))); await d.setInputFiles('#dirtest', STUDY);
+  const px = await d.evaluate(async () => {
+    const {isDicom, dcmOpen, dcmFrame, DCM_NAME} = window.__pciTest, refs = [...document.querySelector('#reftest').files], out = {};
+    const grab = async img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+    for (const f of document.querySelector('#dirtest').files) {
+      if (!(await isDicom(f)) || /DICOMDIR/.test(f.name)) continue; const se = f.webkitRelativePath.split('/').slice(-2)[0];
+      try { const m = await dcmOpen(f); if (m.skip) continue; const a = await grab(await dcmFrame({dcm: m.dc}, 0)), r = refs.find(x => x.name === se + '.png');
+        const bb = await grab(await createImageBitmap(r)); let s = 0; for (let k = 0; k < a.length; k += 4) s += Math.abs(a[k] - bb[k]) + Math.abs(a[k + 1] - bb[k + 1]) + Math.abs(a[k + 2] - bb[k + 2]);
+        out[DCM_NAME[m.dc.codec] + ' ' + se] = +(s / (a.length / 4 * 3)).toFixed(2); } catch (e) { out[se] = e.message.slice(0, 40); }
+    }
+    return out; });
+  const lossless = Object.entries(px).filter(([k]) => !/^JPEG SE|^SE/.test(k));
+  ok(lossless.length >= 9 && lossless.every(([, v]) => v === 0), 'DICOM decoding pixel-exact: uncompressed, RLE, JPEG lossless, JPEG-LS, JPEG 2000', JSON.stringify(px).slice(0, 300));
+  ok(Object.entries(px).filter(([k]) => /^JPEG SE/.test(k)).every(([, v]) => v < 6), 'DICOM JPEG baseline decodes within JPEG tolerance');
+  ok(!/TESTPATIENT|99999999|19000101/.test(await d.evaluate(() => document.body.innerText)), 'DICOM patient fields never shown');
+  await d.click('#tabs button[data-step=export]');
+  const [ddl] = await Promise.all([d.waitForEvent('download', {timeout: 600000}), d.click('#build')]);
+  const dout = path.join(WORK, 'dicom deck.pptx'); await ddl.saveAs(dout);
+  const dz = await JSZip.loadAsync(fs.readFileSync(dout)); let dleak = false;
+  for (const n of Object.keys(dz.files).filter(n => !dz.files[n].dir)) if (/TESTPATIENT|SYNTHETIC|99999999|19000101/.test(await dz.file(n).async('string'))) dleak = true;
+  ok(!dleak && Object.keys(dz.files).some(n => /media\/.*\.mp4$/.test(n)), 'DICOM deck built with looping runs, no patient fields inside');
+  ok(derrs.length === 0, 'no errors with DICOM', derrs.slice(0, 2).join(' | '));
+  await d.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');

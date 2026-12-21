@@ -20,7 +20,9 @@ Install (once)
 Use
   Double-click the desktop icon. The app opens in its own window (a few seconds the
   first time: the speech engine is about 80 MB).
-  1. Clips: load the case folder (numbered files: 01 pre angio.avi, 02 wiring.avi ...).
+  1. Clips: load the case folder. Either a DICOM export of the whole study (Synapse:
+     Export > DICOM > local folder), then click runs in "Pick runs" to keep or skip them;
+     or numbered files (01 pre angio.avi, 02 wiring.avi ...).
   2. Story: press Record (or "Transcribe a voice note file") and talk through the case.
      The first time, Windows asks to allow the microphone: Allow.
   3. Check the slide preview, then Export: the .pptx goes to your Downloads folder.
