@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body><title>PCI case deck</title>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src blob:; form-action 'none'; base-uri 'none'"><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body><title>PCI case deck</title>
 <meta name="claude:search" content="A private tool that turns a complex coronary intervention case into a teaching PowerPoint. You type the case and learning points, drop in cine loops (AVI or MP4) and still images, black out burned-in text, and download a dark 16:9 deck with looping cines, speaker notes and a quiz. Dark, compact layout with a live slide preview, like a case-presentation builder.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -201,6 +201,9 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
           <p style="margin:8px 0 0"><button class="btn sm" id="sp-rec" disabled>● Record</button> <button class="btn sm" id="sp-file" disabled>Transcribe a voice note file</button> <button class="btn sm" id="sp-load">Load speech pack</button></p>
           <input type="file" id="sp-packfile" accept=".bin" hidden><input type="file" id="sp-audio" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.webm,.wma" hidden>
           <div class="status" id="sp-status"></div>
+          <details style="margin-top:8px"><summary class="note">My vocabulary: words the transcriber should know</summary>
+            <p class="note">One per line. A device or term (<code>Suoh 03</code>) helps it hear that word; <code>misheard = correct</code> (<code>sigh on black = Sion Black</code>) fixes a slip every time. Kept in this browser; never part of a deck.</p>
+            <textarea id="vocab" style="min-height:90px" placeholder="Suoh 03&#10;Ultimate Bros 3&#10;sigh on black = Sion Black"></textarea></details>
         </div>
         <div class="status" id="dictstatus"></div>
       </details>
@@ -3802,8 +3805,27 @@ const TERMS = [[/\b(?:scion|zion|sian|sion) blue\b/gi, 'Sion Blue'], [/\bsion\b/
   [/\b(?:o\.? ?m|om)[ -]?(one|1|two|2|three|3)\b/gi, (m, n) => 'OM' + ({one: 1, two: 2, three: 3}[n.toLowerCase()] || n)], [/\br\.? ?c\.? ?a\b/gi, 'RCA'],
   [/\bc\.? ?t\.? ?o\b/gi, 'CTO'], [/\bp\.? ?o\.? ?t\b/gi, 'POT'], [/\bn\.? ?c\b(?= balloon)/gi, 'NC'], [/\be\.? ?b\.? ?u\b/gi, 'EBU'],
   [/\btimi (?:three|3)\b/gi, 'TIMI 3'], [/\b(?:science|xiance|zience) stent\b/gi, 'Xience stent'], [/\bguide ?liner\b/gi, 'GuideLiner'],
-  [/\b(?:d\.? ?e\.? ?b|deb)\b/gi, 'DEB'], [/\b(?:d\.? ?c\.? ?b)\b/gi, 'DCB'], [/\bnon[- ]?compliant\b/gi, 'non-compliant'], [/\bmilli ?metres? squared|square millimet(?:re|er)s?\b/gi, 'mm²']];
-const fixTerms = t => TERMS.reduce((x, [re, to]) => x.replace(re, to), String(t || ''));
+  [/\b(?:d\.? ?e\.? ?b|deb)\b/gi, 'DEB'], [/\b(?:cion|scion|zion|sian) blues?\b/gi, m => /s$/i.test(m) ? 'Sion Blues' : 'Sion Blue'],
+  [/\b(?:ostim|osteum|ostium)\b/gi, 'ostium'], [/\b(?:ivos|ivas|invers|i'?ve us)\b/gi, 'IVUS'], [/\btimmy\b/gi, 'TIMI'], [/\bfielder x[dtz]a\b/gi, 'Fielder XTA'],
+  [/\b(?:zines|xiens|zience|sciences?)(?= (?:\d|stent))/gi, 'Xience'], [/\bthe led\b/gi, 'the LAD'], [/\b(?:angie?ogram|ungodram|angio gram)\b/gi, 'angiogram'],
+  [/\bco(?:l)?laterals\b/gi, 'collaterals'],
+  [/\bosteo,? a lady\b/gi, 'ostial LAD'], [/\b(?:osteo|osteal|ostiel)\b/gi, 'ostial'], [/\bmicro[- ]?ca(?:p|t|f)h?et(?:a|er|re)\b/gi, 'microcatheter'], [/\bcircle,? ?flex\b/gi, 'circumflex'], [/\b(?:yves|eve us|eye ?vus|ivis)\b/gi, 'IVUS'],
+  [/\b(?:concentrate|concentric)\s+(?:constipation|calcification|calcifications)\b/gi, 'concentric calcification'], [/\b(?:eccentric)\s+(?:constipation|calcification)\b/gi, 'eccentric calcification'],
+  [/\bconstipation\b/gi, 'calcification'], [/\b(?:ibl|ivr|i\.? ?v\.? ?l)\b/gi, 'IVL'], [/\bshock ?wave\b/gi, 'Shockwave'],
+  [/\b(?:arthrectomy|athrectomy|atherectomy|atherectomies)\b/gi, 'atherectomy'], [/\b(?:rotor ?blade|rota ?blade|rotablator|rotor blader)\b/gi, 'Rotablator'],
+  [/\b(?:science|signs|zines|xiens|zience)(?= (?:stent|\d))/gi, 'Xience'], [/\b(?:zeeance|zeance|zeeence|xiance|ziance|zians)\b/gi, 'Xience'], [/\b(?:resident|residence|resolute)(?= (?:onyx|onix|stent|\d))/gi, 'Resolute'], [/\bon[iy]x\b/gi, 'Onyx'],
+  [/\b(?:lodge|large) thrombus\b/gi, 'large thrombus'], [/\bno[- ]?re[- ]?flow\b/gi, 'no-reflow'], [/\b(?:a ?sahi|a ?sarhi|asahi)\b/gi, 'Asahi'],
+  [/\b(?:guyer|gaya|gaia)\b/gi, 'Gaia'], [/\bturn ?pike\b/gi, 'Turnpike'], [/\bfine ?cross\b/gi, 'Finecross'], [/\bguide ?zilla\b/gi, 'Guidezilla'],
+  [/\bconquest pro\b/gi, 'Conquest Pro'], [/\borsiro\b/gi, 'Orsiro'], [/\b(?:t\.? ?c\.? ?f\.? ?a)\b/gi, 'TCFA'], [/\bm\.? ?s\.? ?a\b/gi, 'MSA'], [/\bm\.? ?l\.? ?a\b/gi, 'MLA'], [/\blcxom1\b/gi, 'LCx/OM1'], [/\bblack[- ]shift(?:ed)?\b/gi, 'plaque shift'], [/\bcutting blue\b/gi, 'cutting balloon'], [/^arm,\s*/i, ''], [/([.?!]\s+)arm,\s*/gi, '$1'], [/\b(?:d\.? ?c\.? ?b)\b/gi, 'DCB'], [/\bnon[- ]?compliant\b/gi, 'non-compliant'], [/\bmilli ?metres? squared|square millimet(?:re|er)s?\b/gi, 'mm²']];
+let vocabCache = null;
+function userVocab() {               // one per line: a term (primes the speech engine) or "misheard = correct" (fixes the text)
+  if (vocabCache) return vocabCache; const terms = [], fixes = [];
+  lines(store.get('vocab') || '').forEach(l => { const m = l.split(/\s*=\s*/);
+    if (m.length === 2 && m[0] && m[1]) { fixes.push([new RegExp(`\\b${m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\b`, 'gi'), m[1]]); terms.push(m[1]); }
+    else terms.push(l); });
+  return (vocabCache = {terms: terms.slice(-30), fixes});
+}
+const fixTerms = t => [...userVocab().fixes, ...TERMS].reduce((x, [re, to]) => x.replace(re, to), String(t || ''));
 const FILLER = /(?:^|\s)(?:um+|uh+|erm+|er|you know|i mean|sort of|kind of|basically|okay so|ok so|so yeah|right so|alright so|and so)\b[,.]?(?=\s|$)/gi;
 const CASEWORDS = /\b(\d+[- ]?year[- ]?old|year old|gentleman|lady|man|woman|male|female|presented|presenting|presentation|history|background|angina|breathless\w*|dyspno?ea|nstemi|stemi|acute coronary|diabet\w*|hypertens\w*|smoker|ejection fraction|lv function|stress (?:test|echo|perfusion)|perfusion|heart team|referred|symptom\w*|isch(?:a)?emi\w*)\b/i;
 const PROCWORDS = /\b(wire\w*|wiring|balloon\w*|stent\w*|ivus|oct|guide|catheter|sheath|access|radial|femoral|injection|angiogra\w*|lesion|occlu\w*|cto|kiss\w*|pot|dilat\w*|deploy\w*|cross\w*|run|shot)\b/i;
@@ -3897,22 +3919,33 @@ function speechUI() {
   $('#sp-load').textContent = pack ? 'Replace speech pack' : 'Load speech pack';
 }
 const WORKER_SRC = `
-let pipe;
+let proc, tok, model;
+const fail = e => postMessage({type: 'error', message: String(e && (e.message || e.reason && e.reason.message || e.reason) || e), stack: String(e && (e.reason && e.reason.stack || e.error && e.error.stack || e.filename + ':' + e.lineno + ':' + e.colno) || '')});
+self.onerror = e => fail(e); self.onunhandledrejection = e => fail(e);
 self.onmessage = async ({data: m}) => {
   try {
     if (m.type === 'init') {
       const T = await import(URL.createObjectURL(m.lib)), env = T.env;
-      env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '/pack/';   // a miss would only try a local path, which the page's security policy blocks anyway env.useBrowserCache = false; env.useFSCache = false;
+      env.allowLocalModels = false; env.allowRemoteModels = true; env.remoteHost = 'https://pack.invalid/';   // every file is served from the pack below; .invalid never resolves and the page's policy blocks any connection anyway env.useBrowserCache = false; env.useFSCache = false;
       env.useCustomCache = true;     // every model file comes from the pack in memory; nothing is fetched
       env.customCache = {match: async key => { key = String(key && key.url || key); const k = Object.keys(m.files).find(f => key.endsWith('/' + f)); return k ? new Response(m.files[k]) : undefined; }, put: async () => {}};
-      const w = env.backends.onnx.wasm; w.wasmPaths = {mjs: URL.createObjectURL(m.mjs)}; w.wasmBinary = m.wasm; w.numThreads = 1; w.proxy = false;   // runtime from the pack, never a CDN
-      pipe = await T.pipeline('automatic-speech-recognition', 'whisper-base.en', {dtype: 'q8', device: 'wasm'});
+      const w = env.backends.onnx.wasm; w.wasmPaths = {mjs: URL.createObjectURL(m.mjs), wasm: URL.createObjectURL(new Blob([m.wasm], {type: 'application/wasm'}))}; w.numThreads = 1; w.proxy = false;   // runtime from the pack, never a CDN
+      const id = 'whisper-base.en', progress_callback = p => p.status === 'progress' && /onnx/.test(p.file) && postMessage({type: 'progress', file: p.file, pct: p.progress});
+      proc = await T.AutoProcessor.from_pretrained(id); tok = await T.AutoTokenizer.from_pretrained(id);
+      model = await T.WhisperForConditionalGeneration.from_pretrained(id, {dtype: 'q8', device: 'wasm', progress_callback});
       postMessage({type: 'ready'});
     } else if (m.type === 'run') {
-      const out = await pipe(m.audio);
-      postMessage({type: 'text', id: m.id, text: out.text});
+      const inputs = await proc(m.audio), gc = model.generation_config;
+      let ids = [gc.decoder_start_token_id, gc.no_timestamps_token_id];
+      if (m.prompt) {     // Whisper's own "previous text" slot, used to prime cardiology vocabulary
+        const prev = tok.model.tokens_to_ids.get('<|startofprev|>'), p = tok.encode(' ' + m.prompt, {add_special_tokens: false}).slice(-180);
+        if (prev != null) ids = [prev, ...p, ...ids];
+      }
+      const out = await model.generate({...inputs, decoder_input_ids: ids, max_new_tokens: 440 - ids.length});
+      const row = out.tolist()[0].map(Number).slice(ids.length);
+      postMessage({type: 'text', id: m.id, text: tok.decode(row, {skip_special_tokens: true})});
     }
-  } catch (e) { postMessage({type: 'error', id: m.id, message: String(e && e.message || e)}); }
+  } catch (e) { postMessage({type: 'error', id: m.id, message: String(e && e.message || e), stack: String(e && e.stack || '')}); }
 };`;
 function startWorker() {
   if (sready) return sready;
@@ -3922,7 +3955,7 @@ function startWorker() {
     for (const n of Object.keys(pack)) if (n.startsWith('model/')) files[n.slice(6)] = await unzip(pack[n]);
     sworker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type: 'text/javascript'})));   // classic: module workers can't start from a local file
     await new Promise((res, rej) => {
-      sworker.onmessage = ({data}) => data.type === 'ready' ? res() : data.type === 'error' && rej(new Error(data.message));
+      sworker.onmessage = ({data}) => data.type === 'ready' ? res() : data.type === 'error' ? (console.error('speech worker:', data.stack), rej(new Error(data.message))) : data.type === 'progress' && spSay(`Loading the speech model: ${/encoder/.test(data.file) ? 'part 1' : 'part 2'} of 2, ${Math.round(data.pct || 0)}%…`);
       sworker.onerror = e => rej(new Error(e.message || 'the speech engine could not start'));
       sworker.postMessage({type: 'init', lib: new Blob([lib], {type: 'text/javascript'}), mjs: new Blob([mjs], {type: 'text/javascript'}), wasm, files}, [wasm]);
     });
@@ -3930,9 +3963,12 @@ function startWorker() {
   sready.catch(() => { sready = null; if (sworker) sworker.terminate(); sworker = null; });
   return sready;
 }
+const VOCAB = 'Complex PCI. LAD, LCx, circumflex, OM1, RCA, ostium, ostial, microcatheter, CTO, IVUS, OCT, MSA, MLA, EEM, TIMI 3, Asahi Sion, Sion Blue, Fielder XTA, Gaia, Conquest Pro, Corsair, Turnpike, Xience, Resolute Onyx, Synergy, Orsiro, NC balloon, cutting balloon, scoring balloon, IVL, Shockwave, rotational atherectomy, Rotablator burr, DEB, POT, kissing, plaque shift, no-reflow, thrombus burden, thrombus aspiration, concentric calcification, eccentric calcification, calcified nodule, GuideLiner, reverse CART.';
+const speechPrompt = () => { const mine = userVocab().terms, extra = [...new Set(usable().flatMap(c => String(c.caption || '').split(/[\s,;/]+/)).filter(w => /^[A-Z0-9]/.test(w) && w.length > 2 && !nameRisk(w)))].slice(0, 40);
+  return VOCAB + (extra.length ? ' ' + extra.join(', ') + '.' : '') + (mine.length ? ' ' + mine.join(', ') + '.' : ''); };   // yours last: kept if trimmed
 const runChunk = audio => new Promise((res, rej) => { const id = Math.random();
   sworker.onmessage = ({data}) => { if (data.id !== id) return; data.type === 'text' ? res(data.text) : rej(new Error(data.message)); };
-  sworker.postMessage({type: 'run', id, audio}, [audio.buffer]); });
+  sworker.postMessage({type: 'run', id, audio, prompt: speechPrompt()}, [audio.buffer]); });
 async function decode16k(blob) {
   const ctx = new AudioContext({sampleRate: 16000});
   try { const ab = await ctx.decodeAudioData(await blob.arrayBuffer()), n = ab.length, out = new Float32Array(n);
@@ -3987,6 +4023,8 @@ $('#sp-rec').onclick = async () => {
     rec.start(); $('#sp-rec').textContent = '■ Stop and transcribe'; spSay('Recording. Talk through the case in order; press Stop when you finish. The audio stays in memory and is discarded after transcription.');
   } catch (e) { rec = null; spSay("Can't use the microphone: " + e.message + '. Check Windows Settings › Privacy › Microphone.', true); }
 };
+$('#vocab').value = store.get('vocab') || '';
+$('#vocab').addEventListener('input', e => { store.set('vocab', e.target.value); vocabCache = null; renderDeck(); });
 idbGet('speechpack').then(async b => { if (b && !window.claude) { try { pack = await openPack(b); } catch { pack = null; } } speechUI(); });
 
 function dictStatus() {

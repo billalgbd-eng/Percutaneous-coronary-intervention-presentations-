@@ -17,11 +17,12 @@ VENDOR = ROOT / "app" / "vendor"
 OUT = ROOT / "dist" / "pci-case-deck-offline.html"
 
 # No connect-src/default-src sources: fetch, XHR, WebSocket, remote images/fonts all blocked.
-# 'wasm-unsafe-eval' and blob: let the speech engine (WebAssembly + scripts held in memory, from the
+# connect-src allows only blob: (in-memory objects, never the network) so the engine can read its own
+# binary from memory. 'wasm-unsafe-eval' and blob: let the speech engine (WebAssembly + scripts held in memory, from the
 # hash-checked speech pack) run; neither can reach the network.
 CSP = ("default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; "
        "img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; "
-       "connect-src 'none'; form-action 'none'; base-uri 'none'")
+       "connect-src blob:; form-action 'none'; base-uri 'none'")
 
 LIBS = {
     "jszip.min.js": "jszip.min.js",

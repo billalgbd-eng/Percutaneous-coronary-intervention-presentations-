@@ -58,6 +58,14 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
    CPU; nothing is sent anywhere. The app checks the pack's SHA-256 against the value built into
    it before running anything from it. Build the pack with `tools/build_speech_pack.py` (see its
    header for the exact model commit and library version).
+
+   **Complex-PCI vocabulary.** The transcriber is primed with interventional terms (Sion Blue,
+   Gaia, Corsair, Xience, Resolute Onyx, NC / cutting / scoring balloon, IVL Shockwave,
+   rotational atherectomy, no-reflow, thrombus burden, concentric / eccentric calcification,
+   MSA, MLA…) plus the words in your clip captions, and typical mishearings are corrected
+   ("constipation" → calcification, "IBL" → IVL, "science 3.0" → Xience, "resident Onyx" →
+   Resolute Onyx). Add your own under **My vocabulary**: one term per line (`Suoh 03`) or
+   `misheard = correct` (`sigh on black = Sion Black`). It is kept in this browser only.
 5. **IVUS** (optional): frames tagged IVUS are lettered A, B, C. Pick the angiogram, press
    Place and click where each frame sits; the deck gets one co-registration slide with arrows
    and the cross-sections side by side (arrows and letters stay editable in PowerPoint).
