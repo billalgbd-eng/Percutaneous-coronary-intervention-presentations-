@@ -40,7 +40,7 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   const p = await ctx.newPage(); info(`browser: ${await p.evaluate(() => navigator.userAgent)}`); const errs = [], reqs = [], dialogs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   p.on('dialog', d => { dialogs.push(d.type()); d.accept(); });
-  ctx.on('request', r => { if (!/^(file|blob|data|edge|chrome):/.test(r.url())) reqs.push(r.url());   // edge:// = the browser's own built-in pages (e.g. the downloads panel), not the network });
+  ctx.on('request', r => { if (!/^(file|blob|data|edge|chrome):/.test(r.url())) reqs.push(r.url()); });   // edge:// = the browser's own built-in pages (e.g. the downloads panel), not the network
 
   // 1. Start: blank, speech engine ready from inside the file
   let t = Date.now(); await p.goto(URL_, {timeout: 180000});
