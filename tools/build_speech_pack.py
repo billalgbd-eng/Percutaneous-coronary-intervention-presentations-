@@ -57,7 +57,7 @@ def main() -> None:
         for b in blobs:
             f.write(b)
     sha = hashlib.sha256(OUT.read_bytes()).hexdigest()
-    (OUT.parent / "pci-speech-pack.sha256").write_text(sha + "\n")
+    (OUT.parent / "pci-speech-pack.sha256").write_text(sha + "\n", newline="\n")
     print(f"{OUT.relative_to(ROOT)}  ({OUT.stat().st_size / 1e6:.1f} MB)  sha256 {sha}")
 
 

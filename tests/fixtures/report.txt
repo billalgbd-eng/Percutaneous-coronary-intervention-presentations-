@@ -1,0 +1,9 @@
+SYNTHETIC TEST REPORT - NOT A REAL PATIENT
+Cardiac Catheterization Report XXXX XXXX 01/01/2000 09:00
+Vessel Angiography Findings
+Left Anterior Descending (LAD): Occluded at the ostium; true CTO.
+Left Circumflex (LCx): Severe calcified bifurcation lesion of the proximal LCx and OM1.
+PCI Procedure
+Access was via the right radial artery with a 7 Fr EBU 3.5 guide. Sion Blue wires were advanced into the LCx and OM1. IVUS of the LCx showed a 4.0 mm vessel with concentric calcification. The LCx was prepared with a 3.0 mm NC balloon and the OM1 with a 2.5 mm NC balloon. A 3.0 mm cutting balloon was used at the OM1 ostium. A drug-eluting balloon was left in the OM1 as a jailed balloon. A 4.0 x 23 mm stent was positioned and deployed from the proximal LCx across the OM1, followed by POT with a 4.5 mm NC balloon. Kissing balloon inflation was performed. Final IVUS showed a minimal stent area of 9.4 mm2 with TIMI 3 flow. A Sion Blue wire could not cross the LAD occlusion.
+CONCLUSIONS
+Synthetic test case for software testing only.

@@ -1,0 +1,134 @@
+// End-to-end test of the all-in-one app in Microsoft Edge on Windows, with the launcher's settings.
+// Synthetic test data only (tests/fixtures). Writes a summary to results.txt; exits 1 on any failure.
+//   node e2e.js "<path to extracted PCI-Case-Deck.html>"
+const { chromium } = require('playwright-core');
+const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), crypto = require('crypto');
+const JSZip = require('../../app/vendor/jszip.min.js');
+
+const HTML = path.resolve(process.argv[2]);
+const URL_ = 'file:///' + HTML.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:');
+const FIX = path.resolve(__dirname, '../fixtures'), WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'pci test '));
+const LAUNCHER_FLAGS = ['--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'];
+const results = [], fail = [];
+const ok = (cond, what, detail = '') => { results.push(`${cond ? 'PASS' : 'FAIL'}  ${what}${detail ? '  (' + detail + ')' : ''}`); if (!cond) fail.push(what); };
+const info = (what) => results.push(`INFO  ${what}`);
+
+// A case folder the way a user would name it, including a file with a (made-up) patient name.
+const CASE = path.join(WORK, 'Case folder');
+fs.mkdirSync(CASE);
+const NAMES = {'01 pre-angio LCA.avi': 'cine-mjpeg.avi', '02 pre-angio RCA.avi': 'cine-mjpeg-nodht.avi', '03 wiring LCx OM1.avi': 'cine-mjpeg.avi',
+  '04 IVUS run pre LCx.tif': 'ivus-jpeg.tif', '05 ballooning pre-stent LCx.avi': 'cine-mjpeg-nodht.avi', '06 IVUS run pre OM1.jpg': 'still.jpg',
+  '07 cutting balloon OM1.avi': 'cine-mjpeg.avi', '08 DEB OM1 jail.mp4': 'clip.mp4', '09 stent 1 positioning LCx.avi': 'cine-mjpeg-nodht.avi',
+  '10 stent 1 deployed.avi': 'cine-mjpeg.avi', '11 post-dilatation POT.tif': 'cine-multipage.tif', '12 kissing balloon.avi': 'cine-mjpeg-nodht.avi',
+  '13 IVUS run post.tif': 'ivus-jpeg.tif', '14 final LCx OM1.avi': 'cine-mjpeg.avi', '15 LAD CTO attempt wire.avi': 'cine-mjpeg-nodht.avi',
+  '16 DOE JANE oct.avi': 'cine-mjpeg.avi'};
+for (const [n, f] of Object.entries(NAMES)) fs.copyFileSync(path.join(FIX, f), path.join(CASE, n));
+fs.copyFileSync(path.join(FIX, 'report.txt'), path.join(CASE, 'cath report.txt'));
+fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
+
+(async () => {
+  info(`Windows ${os.release()} · ${os.cpus().length} CPUs · ${os.cpus()[0].model}`);
+  info(`app file: ${HTML}`);
+  info(`app SHA-256: ${crypto.createHash('sha256').update(fs.readFileSync(HTML)).digest('hex')}`);
+
+  // Local server that counts any request reaching it: the leak detector.
+  let hits = {};
+  const srv = http.createServer((q, r) => { const tag = new URL(q.url, 'http://x').searchParams.get('via') || '?'; hits[tag] = (hits[tag] || 0) + 1; r.setHeader('Access-Control-Allow-Origin', '*'); r.end('1'); }).listen(8778, '127.0.0.1');
+
+  const ctx = await chromium.launchPersistentContext(path.join(WORK, 'EdgeProfile'), {...(process.env.BROWSER_EXE ? {executablePath: process.env.BROWSER_EXE} : {channel: 'msedge'}), viewport: {width: 1400, height: 950}, acceptDownloads: true,
+    args: [...LAUNCHER_FLAGS, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']});
+  const p = await ctx.newPage(); info(`browser: ${await p.evaluate(() => navigator.userAgent)}`); const errs = [], reqs = [], dialogs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+  p.on('dialog', d => { dialogs.push(d.type()); d.accept(); });
+  ctx.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) reqs.push(r.url()); });
+
+  // 1. Start: blank, speech engine ready from inside the file
+  let t = Date.now(); await p.goto(URL_, {timeout: 180000});
+  const loadMs = Date.now() - t;
+  await p.waitForFunction(() => !document.querySelector('#sp-file').disabled, null, {timeout: 180000});
+  ok(true, 'app opens in Edge from a path with spaces', `page ${loadMs} ms, speech engine ready ${Date.now() - t} ms`);
+  const filled = await p.$$eval('input[id^=f-],textarea[id^=f-]', els => els.filter(e => e.value && e.id !== 'f-date').map(e => e.id));
+  ok(filled.length === 0, 'starts blank', filled.join(','));
+  ok(await p.isHidden('#sp-load'), 'speech engine built in (no pack to load)');
+
+  // 2. Whole case folder
+  await p.click('#tabs button[data-step=clips]'); t = Date.now();
+  await p.setInputFiles('#folder', CASE);
+  await p.waitForFunction(() => /added/.test(document.querySelector('#filestatus').textContent), null, {timeout: 180000});
+  const clips = await p.$$eval('.clip', e => e.map(x => ({name: x.querySelector('.name').textContent, phase: x.querySelector('[data-k=phase]').value, cap: x.querySelector('[data-k=caption]').value})));
+  ok(clips.length === 16, 'case folder: 16 files loaded in number order', `${clips.length} clips in ${Date.now() - t} ms`);
+  ok(clips.every((c, i) => c.name.startsWith(String(i + 1).padStart(2, '0'))), 'order follows file numbers');
+  ok(!clips.some(c => /DOE|JANE/i.test(c.cap)), 'patient-like file name kept out of captions');
+  ok(/SYNTHETIC|Sion Blue/.test(await p.inputValue('#f-report')), 'report .txt picked up from the folder');
+
+  // 3. Voice note file
+  await p.click('#tabs button[data-step=story]'); t = Date.now();
+  await p.setInputFiles('#sp-audio', path.join(FIX, 'voice-note.m4a'));
+  let st = '';
+  while (Date.now() - t < 900000) { st = await p.textContent('#sp-status'); if (/^(Done|Transcription stopped)/.test(st)) break; await p.waitForTimeout(1000); }
+  const text = await p.inputValue('#f-dictation');
+  const TERMS = ['Lithix IVL', 'IVUS', 'OCT', 'Gaia', 'Gladius', 'Turnpike Spiral', 'Caravel', 'Corsair Pro', 'Hornet 14', 'CP 12', 'Suoh 03', 'dual-lumen', 'NHancer Rx', 'Sasuke'];
+  const got = TERMS.filter(w => text.includes(w));
+  ok(/^Done/.test(st), 'voice note transcribed offline', st.slice(0, 90));
+  ok(got.length >= 11, 'PCI vocabulary recognised', `${got.length}/${TERMS.length}; missed: ${TERMS.filter(w => !got.includes(w)).join(', ') || 'none'}`);
+  info(`transcript: ${text.replace(/\s+/g, ' ').slice(0, 400)}`);
+
+  // 4. Record button (Edge's fake microphone)
+  await p.fill('#f-dictation', '');
+  await p.click('#sp-rec'); await p.waitForTimeout(4000); await p.click('#sp-rec'); t = Date.now();
+  while (Date.now() - t < 300000) { st = await p.textContent('#sp-status'); if (/^(Done|Transcription stopped|Can't use)/.test(st)) break; await p.waitForTimeout(1000); }
+  ok(/^Done/.test(st), 'Record › Stop › transcribe works with a microphone', st.slice(0, 90));
+
+  // 5. Export
+  await p.fill('#f-dictation', await p.inputValue('#f-dictation') || 'Slide 1. Diagnostic angiogram.');
+  await p.click('#tabs button[data-step=case]'); await p.fill('#f-title', 'Windows test case');
+  await p.click('#tabs button[data-step=export]'); t = Date.now();
+  const [dl] = await Promise.all([p.waitForEvent('download', {timeout: 600000}), p.click('#build')]);
+  const out = path.join(WORK, await dl.suggestedFilename()); await dl.saveAs(out);
+  const zip = await JSZip.loadAsync(fs.readFileSync(out)), names = Object.keys(zip.files);
+  const slides = names.filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length, videos = names.filter(n => /^ppt\/media\/.*\.mp4$/.test(n)).length;
+  let leak = false; for (const n of names.filter(n => n.endsWith('.xml'))) if (/DOE|JANE/.test(await zip.file(n).async('string'))) leak = true;
+  ok(slides >= 16 && videos >= 10, 'PowerPoint built and downloaded', `${slides} slides, ${videos} looping videos, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB in ${Date.now() - t} ms`);
+  ok(!leak, 'no patient-like name anywhere in the PowerPoint');
+
+  // 6. Nothing left the page; a blob worker inside the app cannot reach the network
+  ok(reqs.length === 0, 'no network requests during the whole session', reqs.slice(0, 3).join(' '));
+  const probe = via => `(async () => { const u = 'http://127.0.0.1:8778/?via=${via}';
+    const w = new Worker(URL.createObjectURL(new Blob([\`
+      const u = '\${u}'; const tries = [];
+      tries.push(fetch(u + '-fetch').catch(() => 0));
+      try { importScripts(u + '-importScripts'); } catch (e) {}
+      try { const x = new XMLHttpRequest(); x.open('GET', u + '-xhr', false); x.send(); } catch (e) {}
+      try { new WebSocket('ws://127.0.0.1:8778/?via=${via}-ws'); } catch (e) {}
+      Promise.all(tries).then(() => setTimeout(() => postMessage('done'), 1500));
+    \`], {type: 'text/javascript'})));
+    try { await fetch(u + '-page'); } catch (e) {}
+    return await new Promise(r => { w.onmessage = e => r(e.data); w.onerror = () => r('blocked'); setTimeout(() => r('timeout'), 6000); }); })()`;
+  const sum = pre => Object.entries(hits).filter(([k]) => k.startsWith(pre)).reduce((a, [, v]) => a + v, 0);
+  const plain = path.join(WORK, 'no-policy.html'); fs.writeFileSync(plain, '<p>control page without the app\'s policy</p>');
+  const plainURL = 'file:///' + plain.replace(/\\/g, '/');
+  const errsBefore = errs.length;
+  // 6a. Launcher window: even an unprotected page can't reach the network
+  let c = await ctx.newPage(); await c.goto(plainURL); await c.evaluate(probe('LCONTROL')).catch(() => {}); await c.close();
+  // 6b. Ordinary Edge window (no launcher settings): only the app's own policy protects it
+  const bare = await chromium.launch(process.env.BROWSER_EXE ? {executablePath: process.env.BROWSER_EXE} : {channel: 'msedge'});
+  const bp = await bare.newPage(); await bp.goto(URL_, {timeout: 180000}); await bp.evaluate(probe('APP')).catch(() => {});
+  c = await bare.newPage(); await c.goto(plainURL); await c.evaluate(probe('CONTROL')).catch(() => {});
+  await bare.close(); await new Promise(r => setTimeout(r, 1500));
+  ok(sum('LCONTROL') === 0, 'launcher window blocks the network even for an unprotected page', `reached: ${sum('LCONTROL')}`);
+  ok(sum('APP') === 0 && sum('CONTROL') > 0, 'leak test in ordinary Edge: app and its workers reach nothing; an unprotected page does', `app ${sum('APP')}, control ${sum('CONTROL')}`);
+  errs.splice(errsBefore);   // the probe's own blocked attempts are expected errors
+
+  // 7. Closing erases the case; nothing about it on disk
+  const keys = await p.evaluate(() => Object.keys(localStorage));
+  ok(keys.every(k => /pcideck:(boxes|vocab)$/.test(k)), 'no case data stored on disk', keys.join(', '));
+  await p.reload(); await p.waitForTimeout(2500);
+  ok(dialogs.includes('beforeunload'), 'asks before closing with a case open');
+  ok((await p.inputValue('#f-title')) === '' && (await p.$$('.clip')).length === 0, 'reopens blank');
+  ok(errs.length === 0, 'no errors in the page', errs.slice(0, 3).join(' | '));
+
+  await ctx.close(); srv.close();
+})().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
+  const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');
+  process.exit(fail.length ? 1 : 0);
+});

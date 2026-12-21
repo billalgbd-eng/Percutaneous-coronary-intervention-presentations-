@@ -1,0 +1,115 @@
+name: Windows test
+
+# Builds the all-in-one Windows app from source on a fresh Windows machine, checks it is
+# byte-identical to the released file, then runs it in Microsoft Edge: the desktop launcher,
+# a whole case folder, voice-note transcription, the microphone, PowerPoint export, a network
+# leak test and the blank-start behaviour. Synthetic test data only (tests/fixtures).
+
+on:
+  push:
+    branches: [claude/pci-case-presentations-tohsgp, main]
+    paths: [app/**, tools/**, tests/**, dist/*.sha256, .github/workflows/windows-test.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch Whisper base.en (pinned commit)
+        run: |
+          C=51eefc0af78b103839eda9e7e4f4186acc6517fe
+          M=models/whisper-base.en
+          mkdir -p $M/onnx
+          for f in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json \
+                   onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
+            curl -sSfL --retry 4 -o "$M/$f" "https://huggingface.co/onnx-community/whisper-base.en/resolve/$C/$f"
+          done
+
+      - name: Build speech pack and app from source
+        run: |
+          (cd tools/speech-pack && npm ci --no-audit --no-fund)
+          python tools/build_speech_pack.py --transformers tools/speech-pack/node_modules/@huggingface/transformers --model models/whisper-base.en
+          python tools/build_offline.py --all-in-one
+
+      - name: Same bytes as the released files?
+        run: |
+          {
+            same() { [ "$(tr -d '\r' < "$1")" = "$(git show HEAD:"$1" | tr -d '\r')" ]; }
+            same dist/pci-speech-pack.sha256 && echo "PASS  speech engine rebuilt byte-identical ($(cat dist/pci-speech-pack.sha256))" || echo "FAIL  speech engine differs from the released one"
+            same dist/PCI-Case-Deck.sha256 && echo "PASS  PCI-Case-Deck.html rebuilt byte-identical ($(cat dist/PCI-Case-Deck.sha256))" || echo "FAIL  PCI-Case-Deck.html differs from the released one"
+          } | tee build-results.txt
+          ! grep -q '^FAIL' build-results.txt
+
+      - name: Unzip to a folder with spaces, run the desktop launcher
+        shell: pwsh
+        run: |
+          $dir = 'C:\PCI Test\Dr Test'
+          Expand-Archive dist\PCI-Case-Deck-Windows.zip -DestinationPath $dir -Force
+          $app = Join-Path $dir 'PCI-Case-Deck'
+          $r = @()
+          $bat = Join-Path $app 'Start PCI Case Deck.bat'
+          $r += $(if ((Get-Content $bat -Raw) -match "`r`n") { 'PASS  launcher has Windows line endings' } else { 'FAIL  launcher line endings' })
+          Start-Process -FilePath $bat -WorkingDirectory $env:TEMP
+          $p = $null
+          for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep 1; $p = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=' } | Select-Object -First 1 }
+          if ($p) {
+            $cl = $p.CommandLine
+            $r += 'PASS  launcher started Edge as an app window'
+            $want = 'file:///C:/PCI%20Test/Dr%20Test/PCI-Case-Deck/PCI-Case-Deck.html'
+            $r += $(if ($cl.Contains($want)) { "PASS  launcher opened the right file ($want)" } else { "FAIL  launcher URL: $cl" })
+            foreach ($f in '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-extensions', '--disable-sync', '--disable-background-networking', 'PCICaseDeck\EdgeProfile') {
+              $r += $(if ($cl.Contains($f)) { "PASS  launcher setting present: $f" } else { "FAIL  launcher setting missing: $f" })
+            }
+            Start-Sleep 8
+            $t = (Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -ExpandProperty MainWindowTitle) -join ' / '
+            $r += "INFO  Edge window title: $t"
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$env:GITHUB_WORKSPACE\launcher-screen.png")
+          } else { $r += 'FAIL  launcher did not start Edge' }
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+          $r | Tee-Object -FilePath launcher-results.txt
+          if ($r -match '^FAIL') { exit 1 }
+
+      - name: Run the app in Edge (end to end)
+        run: |
+          (cd tests/windows && npm ci --no-audit --no-fund)
+          node tests/windows/e2e.js "C:\\PCI Test\\Dr Test\\PCI-Case-Deck\\PCI-Case-Deck.html"
+
+      - name: Report
+        if: always()
+        shell: pwsh
+        run: |
+          $all = (Get-Content build-results.txt, launcher-results.txt, tests\windows\results.txt -ErrorAction SilentlyContinue) -join "`n"
+          $all | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          $enc = $all.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+          if ($all -match '(?m)^FAIL') { Write-Output "::error title=Windows test results::$enc" } else { Write-Output "::notice title=Windows test results::$enc" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-results
+          path: |
+            build-results.txt
+            launcher-results.txt
+            launcher-screen.png
+            tests/windows/results.txt

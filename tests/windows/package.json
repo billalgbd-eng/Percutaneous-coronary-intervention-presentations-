@@ -1,0 +1,8 @@
+{
+  "name": "pci-case-deck-windows-test",
+  "private": true,
+  "description": "End-to-end test of the all-in-one app in Microsoft Edge on Windows",
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

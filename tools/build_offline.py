@@ -69,7 +69,7 @@ def main() -> None:
            "<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>"
            f"</head><body>{page}</body></html>")
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(doc, encoding="utf-8")
+    OUT.write_text(doc, encoding="utf-8", newline="\n")   # same bytes on Windows and Linux
     print(f"{OUT.relative_to(ROOT)}  ({OUT.stat().st_size / 1024:.0f} KB)")
     if "--all-in-one" in sys.argv:
         all_in_one(doc, sha_file.read_text().strip())
@@ -84,12 +84,13 @@ def all_in_one(doc: str, sha: str) -> None:
         sys.exit("dist/pci-speech-pack.bin does not match dist/pci-speech-pack.sha256")
     blob = base64.b64encode(pack).decode("ascii")
     one = ROOT / "dist" / "PCI-Case-Deck.html"
-    with one.open("w", encoding="utf-8") as f:
+    with one.open("w", encoding="utf-8", newline="\n") as f:
         f.write(doc[: -len("</body></html>")])
         f.write('<script type="application/octet-stream" id="speechpack-embed">')
         f.write(blob)
         f.write("</script></body></html>")
     print(f"{one.relative_to(ROOT)}  ({one.stat().st_size / 1e6:.0f} MB)")
+    (ROOT / "dist" / "PCI-Case-Deck.sha256").write_text(hashlib.sha256(one.read_bytes()).hexdigest() + "\n", newline="\n")
     win = ROOT / "tools" / "windows"
     z = ROOT / "dist" / "PCI-Case-Deck-Windows.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:

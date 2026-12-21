@@ -1,0 +1,8 @@
+{
+  "name": "speech-pack",
+  "private": true,
+  "description": "Pinned speech-engine sources for tools/build_speech_pack.py (npm ci here)",
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1"
+  }
+}
