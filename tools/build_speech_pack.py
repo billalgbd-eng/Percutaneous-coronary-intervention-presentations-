@@ -47,6 +47,7 @@ def main() -> None:
         gz = not name.endswith(".onnx")             # onnx weights barely compress; the rest shrinks a lot
         if gz:
             data = gzip.compress(data, 9, mtime=0)  # mtime=0 keeps the build reproducible
+            data = data[:8] + b"\x02\xff" + data[10:]  # gzip XFL/OS bytes differ by OS and Python version; pin them so every system builds the same bytes
         header["files"].append({"name": name, "offset": off, "size": len(data), "gzip": gz})
         blobs.append(data)
         off += len(data)

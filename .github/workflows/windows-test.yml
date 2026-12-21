@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: Fetch Whisper base.en (pinned commit)
         run: |
@@ -52,12 +52,13 @@ jobs:
         run: |
           {
             same() { [ "$(tr -d '\r' < "$1")" = "$(git show HEAD:"$1" | tr -d '\r')" ]; }
-            same dist/pci-speech-pack.sha256 && echo "PASS  speech engine rebuilt byte-identical ($(cat dist/pci-speech-pack.sha256))" || echo "FAIL  speech engine differs from the released one"
-            same dist/PCI-Case-Deck.sha256 && echo "PASS  PCI-Case-Deck.html rebuilt byte-identical ($(cat dist/PCI-Case-Deck.sha256))" || echo "FAIL  PCI-Case-Deck.html differs from the released one"
+            same dist/pci-speech-pack.sha256 && echo "PASS  speech engine rebuilt byte-identical ($(cat dist/pci-speech-pack.sha256))" || echo "FAIL  speech engine differs from the released one (built $(cat dist/pci-speech-pack.sha256))"
+            same dist/PCI-Case-Deck.sha256 && echo "PASS  PCI-Case-Deck.html rebuilt byte-identical ($(cat dist/PCI-Case-Deck.sha256))" || echo "FAIL  PCI-Case-Deck.html differs from the released one (built $(cat dist/PCI-Case-Deck.sha256))"
           } | tee build-results.txt
-          ! grep -q '^FAIL' build-results.txt
+          # a mismatch is reported at the end; the app is still tested below
 
       - name: Unzip to a folder with spaces, run the desktop launcher
+        if: always()
         shell: pwsh
         run: |
           $dir = 'C:\PCI Test\Dr Test'
@@ -91,6 +92,7 @@ jobs:
           if ($r -match '^FAIL') { exit 1 }
 
       - name: Run the app in Edge (end to end)
+        if: always()
         run: |
           (cd tests/windows && npm ci --no-audit --no-fund)
           node tests/windows/e2e.js "C:\\PCI Test\\Dr Test\\PCI-Case-Deck\\PCI-Case-Deck.html"
@@ -102,7 +104,7 @@ jobs:
           $all = (Get-Content build-results.txt, launcher-results.txt, tests\windows\results.txt -ErrorAction SilentlyContinue) -join "`n"
           $all | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
           $enc = $all.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
-          if ($all -match '(?m)^FAIL') { Write-Output "::error title=Windows test results::$enc" } else { Write-Output "::notice title=Windows test results::$enc" }
+          if ($all -match '(?m)^FAIL') { Write-Output "::error title=Windows test results::$enc"; exit 1 } else { Write-Output "::notice title=Windows test results::$enc" }
 
       - uses: actions/upload-artifact@v4
         if: always()
