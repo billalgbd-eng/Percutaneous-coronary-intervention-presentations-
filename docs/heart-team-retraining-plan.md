@@ -37,6 +37,9 @@ The published CardioSyntax network reports r 0.82 on Philips but 0.47 on Siemens
 **1. Baseline.** Run the published CardioSyntax network on both holdouts and on stills made from them. This shows what full video adds.
 *Go on if* it reproduces the published figures. *Outcome:* a study-level score that can cross-check the lesion score, if it holds on your scanner.
 
+**Stage 1 result (23 December 2026): passed on Philips video, failed on Siemens and on stills.** Figures reproduced (r 0.82 and 0.47). Four or five random Philips *videos* did as well as the whole study; single stills did not work (r 0.26).
+So the app should ask for short videos or DICOM runs. Stage 3 must train on stills if stills are still wanted. Details: `tests/heart-team/baseline/RESULTS.md`.
+
 **2. Label lesions: the bottleneck.** Choose 300 public studies, weighted to high scores, occlusions and suspected left main disease, plus normals. Mark segment, box, grade, occlusion and adverse features, using this app with an added labelling mode. Double-read 60 to measure agreement.
 At an assumed 10 minutes a study, this is about 60 hours of cardiologist time in all.
 *Go on if* two readers agree on 80% of lesions. Otherwise tighten the definitions first.
