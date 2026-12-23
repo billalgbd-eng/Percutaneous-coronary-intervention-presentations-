@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Heart Team angiogram review</title>
+<meta name="claude:search" content="A tool for cardiologists to review coronary angiogram videos, build a SYNTAX score on a tappable coronary map, see matching ESC guideline statements for bypass, stenting or medicines, and produce a technical MDT report and a plain-English patient leaflet. White clinical page with a red coronary tree.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><!--HEAD-->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceff4);--mut:light-dark(#545b68,#a3abb9);--line:light-dark(#d5d9e0,#303742);--soft:light-dark(#f3f5f8,#191e26);--blue:light-dark(#0b4f8a,#7db8ee);--onblue:light-dark(#fff,#0b1016);--red:light-dark(#b80f1c,#ff7a7f);--redbg:light-dark(#fdecec,#3a1719);--yel:light-dark(#fff3c4,#3b3214);--ok:light-dark(#0a6b45,#62cfa0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.08;margin:0;letter-spacing:-.02em}h2{font-size:26px;line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}h3{font-size:18px;margin:26px 0 8px}
+p{margin:0 0 10px;max-width:72ch}.mut{color:var(--mut)}small,.sm{font-size:14px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
+header{padding-top:max(16px,env(safe-area-inset-top));padding-bottom:12px}header .wrap{display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.badge{font-size:14px;font-weight:600;padding:5px 12px;border-radius:99px;border:1.5px solid currentColor;color:var(--ok)}.badge.net{color:var(--red)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line)}nav .wrap{display:flex;overflow-x:auto;gap:4px}
+nav button{flex:none;border:0;background:none;color:var(--mut);padding:12px 14px;border-radius:0;border-bottom:3px solid transparent;font-weight:600}nav button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+main{padding-block:26px 80px}
+button,select,input,textarea{font:inherit;color:inherit}button{min-height:44px;border:1.5px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--blue)}button.go{background:var(--blue);border-color:var(--blue);color:var(--onblue);font-weight:600}button.bad{color:var(--red)}button:disabled{opacity:.45;cursor:not-allowed}button[aria-pressed=true]{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea{width:100%;min-height:44px;background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:8px 10px}textarea{min-height:88px;resize:vertical}
+input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--blue)}input[type=range]{width:100%;accent-color:var(--blue)}
+label.f{display:block;font-size:14px;font-weight:600}label.f>*{font-weight:400;font-size:16px;margin-top:4px}label.c{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 0}
+.grid{display:grid;gap:12px 16px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row.b{justify-content:space-between}
+.two{display:grid;gap:28px;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.note{background:var(--soft);border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:15px;max-width:none}.note.stop{background:var(--redbg)}.note.warn{background:var(--yel)}
+.lesion{border:1.5px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}.lesion.on{border-color:var(--blue)}.lesion>header{padding:0;display:flex;gap:10px;justify-content:space-between;align-items:center}.lesion h3{margin:0}
+.tag{font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft)}.tag.ok{background:var(--ok);color:var(--bg)}.tag.no{background:var(--redbg);color:var(--red)}
+.total{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}.total b{font-size:60px;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#map{width:100%;height:auto;display:block;touch-action:manipulation;max-height:74vh}#map .v{fill:none;stroke:light-dark(#d9a5a8,#7c4649);stroke-linecap:round}#map .hit{fill:none;stroke:transparent;stroke-width:24;cursor:pointer}#map .d{stroke:var(--red)}#map .t{stroke:var(--ink);stroke-dasharray:3 8}#map .act{filter:drop-shadow(0 0 3px var(--blue))}#map text{font-size:13px;fill:var(--ink);pointer-events:none;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px}#map .big{font-size:15px;fill:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
+#cv{width:100%;display:block;background:#000;border-radius:8px;touch-action:none}#cv.look{touch-action:pan-y pinch-zoom}
+.thumbs{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.thumbs figure{margin:0;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}.thumbs img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#000;display:block}.thumbs figcaption{padding:8px}
+.opts{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:800px){.opts{grid-template-columns:minmax(0,1fr)}}.opt{border:1.5px solid var(--line);border-radius:10px;padding:16px}.opt.lead{border:3px solid var(--blue)}.opt h3{margin:0 0 4px}.cls{font-size:34px;font-weight:700;line-height:1.1}.opt ul{margin:4px 0 10px;padding-left:18px;font-size:15px}
+.head{background:var(--blue);color:var(--onblue);padding:20px;border-radius:10px;margin-bottom:14px}.head h2{margin:0}.head p{margin:6px 0 0}
+.paper{background:#fff;color:#111;border:1px solid var(--line);padding:clamp(16px,4vw,44px);border-radius:6px;color-scheme:light;--bg:#fff;--ink:#111;--line:#ccc;--soft:#f3f5f8;--mut:#444;--red:#b80f1c;--blue:#0b4f8a}.paper h1{font-size:28px}.paper h2{font-size:20px;margin-top:22px}.paper img{max-width:100%}.paper.pt{font-size:19px;line-height:1.6}.paper.pt h1{font-size:34px}.paper.pt h2{font-size:25px}
+.bar{display:grid;grid-template-columns:8em 1fr 3.4em;gap:10px;align-items:center;margin:5px 0}.bar i{display:block;height:20px;background:var(--blue);border-radius:3px;min-width:3px}.bar i.x{background:var(--red)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;z-index:9;max-width:90vw}
+dialog{border:0;border-radius:12px;padding:22px;max-width:460px;width:92vw;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
+#printroot{display:none}@media print{:root{color-scheme:light!important}body{background:#fff}.paper .opts{grid-template-columns:repeat(3,1fr)!important}@page{margin:14mm}body>*{display:none!important}body>#printroot{display:block!important}.paper{border:0;padding:0}tr,figure,.keep{break-inside:avoid}h2,h3{break-after:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+#cv{scroll-margin-top:72px}
+</style></head><body>
+<header><div class="wrap"><h1>Heart Team angiogram review</h1><div class="row"><span class="badge" id="badge"></span><button id="demo">Load example case</button><button id="openf">Open case file</button><button id="savef">Save case file</button><button id="wipe" class="bad">Clear everything</button></div></div></header>
+<nav><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main class="wrap">
+<section data-s="patient"><h2>Patient and presentation</h2><p class="mut">The name is used only on the printed patient leaflet. It is never saved in the case file, sent anywhere, or shown in the MDT report.</p><div id="form"></div></section>
+<section data-s="angio" hidden><h2>Angiogram</h2>
+ <p class="mut">Add iPhone videos (MOV, MP4), photos, DICOM runs, or AVI. A DICOM export from the cath-lab system is much better than filming a screen.</p>
+ <div class="row"><label><input type="file" id="files" multiple hidden><button class="go" id="pick" type="button">Add videos or images</button></label><button id="pickdir" type="button">Add DICOM folder</button><input type="file" id="dir" webkitdirectory multiple hidden><span class="sm mut" id="fstat" role="status"></span></div>
+ <details class="note" style="margin-top:12px"><summary><b>How to film the screen well</b></summary><p style="margin-top:8px">Best first choice: export DICOM. If you must film: hold the phone landscape and square to the screen, fill the frame with the image, dim the room, lock focus and exposure (press and hold), and film each run from before contrast arrives to washout. On the iPhone choose Settings, Camera, Formats, Most Compatible, so a hospital PC can play the file. Keep the patient’s name out of shot.</p></details>
+ <div class="two" style="margin-top:14px"><div><div class="row" id="clips" style="margin-bottom:10px"></div>
+  <div id="viewer" hidden><canvas id="cv" class="look"></canvas><input type="range" id="scrub" min="0" value="0" aria-label="Frame">
+   <div class="row"><button id="play">Play</button><button id="prev" aria-label="Previous frame">◀ Frame</button><button id="next" aria-label="Next frame">Frame ▶</button><select id="speed" style="width:auto" aria-label="Speed"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select><span class="sm mut" id="pos"></span></div>
+   <div class="row" style="margin-top:8px" id="tools"></div><p class="sm mut" id="toolhelp" role="status" style="margin-top:6px"></p>
+   <div class="grid"><label class="f">Contrast<input type="range" id="fc" min="60" max="260" value="100"></label><label class="f">Brightness<input type="range" id="fb" min="50" max="180" value="100"></label><label class="c"><input type="checkbox" id="fi">Invert</label></div>
+   <div class="row" style="margin-top:8px"><button id="cap" class="go">Keep this frame</button><button id="best">Find best frames in this run</button><button id="allmask">Use these masks on every run</button></div></div></div>
+  <div><h3 style="margin-top:0">Key frames</h3><p class="sm mut">Label the view and tick each frame once you have checked that no name, date of birth or hospital number is visible.</p><div class="thumbs" id="keys"></div><div id="views"></div>
+   <h3>AI draft of the lesions</h3><div id="ai"></div></div></div></section>
+<section data-s="score" hidden><div class="two"><div><h2>SYNTAX score</h2><p class="mut">Tap a segment to add it to the open lesion. Tap again to mark it occluded, and once more to remove it.</p><div class="row" role="group" aria-label="Dominance" id="dom"></div><svg id="map" viewBox="70 40 480 470" role="group" aria-label="Coronary segments"></svg><p class="sm mut">Solid red: 50–99% stenosis. Dashed: occluded.</p><div id="diffuse"></div></div>
+ <div><div id="total"></div><div class="row" style="margin:12px 0"><button id="addl" class="go">Add lesion</button></div><div id="lesions"></div><div id="reader"></div></div></div></section>
+<section data-s="options" hidden><h2>Options and evidence</h2><div id="opt"></div></section>
+<section data-s="mdt" hidden><h2>MDT decision and reports</h2><div id="mdtf"></div><div id="gate"></div><div class="row" id="rtabs" style="margin:14px 0"></div><div id="report"></div></section>
+</main><div id="toast" role="status" hidden></div>
+<div id="printroot"></div>
+<dialog id="dlg"><form method="dialog"><h3 style="margin-top:0" id="dt"></h3><p id="dp" class="sm"></p><label class="f" id="dl">Passphrase<input type="password" id="dpass" autocomplete="off"></label><div class="row" style="margin-top:14px"><button value="ok" class="go" id="dok">OK</button><button value="no">Cancel</button></div></form></dialog>
+<!--LIBS-->
+<script>/*SYNTAX*/</script>
+<script>/*GUIDELINES*/</script>
+<script>/*DECODERS*/</script>
+<script>/*APP*/</script>
+</body></html>

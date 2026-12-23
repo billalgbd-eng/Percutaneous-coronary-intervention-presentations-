@@ -11,3 +11,7 @@ dist/PCI-Case-Deck.html
 dist/PCI-Case-Deck-Windows.zip
 node_modules/
 tests/windows/results.txt
+*.htcase
+heart-team-*.json
+heart-team-report*.html
+patient-leaflet*.html

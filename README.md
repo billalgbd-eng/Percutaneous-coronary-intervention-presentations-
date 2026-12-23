@@ -206,3 +206,35 @@ If the API call fails for any reason the deck is still built from the template.
   processing that your trust's IG/Caldicott process may need to approve, even
   when the images are de-identified. Until it is approved, use `--no-ai`.
 - `.gitignore` keeps `media/`, `build/` and decks out of git. Don't override it.
+
+# Heart Team angiogram review
+
+A separate app in `dist/heart-team/`. The operator enters the clinical details, loads the angiogram (iPhone MOV/MP4,
+photos, AVI or DICOM), marks each lesion on a coronary map, and gets the SYNTAX score, the ESC guidance and trial
+evidence that fit the case, an MDT report and a plain-English patient leaflet.
+
+| File | Use |
+|---|---|
+| `Heart-Team-Offline.html` | Hospital PC. Double-click. The page blocks its own network access. |
+| `Heart-Team-Online.html` | The same, plus an optional AI draft of the lesions. It can reach `api.anthropic.com` only and needs an API key. |
+| `iphone/` | Put on any https host, open once in Safari, Share, Add to Home Screen. It then runs with no signal. |
+| `claude-page.html` | Source of a private claude.ai page. |
+
+**It is decision support, not a certified medical device.** In the UK, clinical use needs your trust's governance approval.
+
+- The AI draft has not been validated against a core lab, or tested on real angiograms. Every lesion starts as a draft that the
+  cardiologist must confirm, and reports stay locked until all are.
+- The score arithmetic reproduces two published worked examples: 54.5 (Sianos 2005, Figure 5) and 48.5 (Serruys 2009, Figure 1).
+  The total of 17 in Sianos 2005, Figure 6 does not match its own line items, so it is not used.
+- STS, EuroSCORE II and SYNTAX II 2020 are entered by hand from their official calculators.
+- Guidance: ESC 2024 chronic coronary syndromes (Tables 17, 22 and 23, read in full) and ESC 2023 acute coronary syndromes
+  (checked against indexed text, not the full PDF). Reviewed 23 December 2026. Review `app/heart-team/guidelines.js` when ESC publishes again.
+- The name is used on the patient leaflet only. It is left out of the MDT report, the case file and every AI request.
+  Nothing is stored unless you save a case file, which is encrypted (AES-256-GCM, PBKDF2 with 600,000 rounds). Printed or saved reports are not encrypted.
+- Masks are burned into kept frames. Filmed screens lose detail: use a DICOM export where you can. 12-bit JPEG DICOM is not supported.
+
+```
+python tools/build_heart_team.py
+node tests/heart-team/unit.js        # score and guideline rules
+node tests/heart-team/e2e.js         # built files in Chromium (needs playwright)
+```
