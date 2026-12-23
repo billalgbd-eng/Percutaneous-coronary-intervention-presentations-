@@ -117,6 +117,17 @@ def all_in_one(doc: str, sha: str) -> None:
             # Windows line endings so Notepad and cmd.exe read them properly
             zf.writestr("PCI-Case-Deck/" + name, (win / name).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n"))
     print(f"{z.relative_to(ROOT)}  ({z.stat().st_size / 1e6:.0f} MB)")
+    mac = ROOT / "tools" / "mac"
+    zm = ROOT / "dist" / "PCI-Case-Deck-Mac.zip"
+    with zipfile.ZipFile(zm, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.write(one, "PCI-Case-Deck/PCI-Case-Deck.html")
+        for name, mode in (("Start PCI Case Deck.command", 0o755), ("READ ME.txt", 0o644)):
+            info = zipfile.ZipInfo("PCI-Case-Deck/" + name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.external_attr = (0o100000 | mode) << 16      # executable bit survives Archive Utility
+            info.create_system = 3                            # unix permissions
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, (mac / name).read_text(encoding="utf-8").replace("\r\n", "\n"))
+    print(f"{zm.relative_to(ROOT)}  ({zm.stat().st_size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":

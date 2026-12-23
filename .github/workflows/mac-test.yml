@@ -1,0 +1,112 @@
+name: Mac test
+
+# Same checks as the Windows test, on a fresh Mac: builds the app from source, checks it is
+# byte-identical to the released file, runs the Mac launcher, then the whole end-to-end test in
+# Google Chrome and in Microsoft Edge for Mac. Synthetic test data only (tests/fixtures).
+
+on:
+  push:
+    branches: [claude/pci-case-presentations-tohsgp, main]
+    paths: [app/**, tools/**, tests/**, dist/*.sha256, .github/workflows/mac-test.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Fetch Whisper base.en (pinned commit)
+        run: |
+          C=51eefc0af78b103839eda9e7e4f4186acc6517fe
+          M=models/whisper-base.en
+          mkdir -p $M/onnx
+          for f in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json \
+                   onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
+            curl -sSfL --retry 4 -o "$M/$f" "https://huggingface.co/onnx-community/whisper-base.en/resolve/$C/$f"
+          done
+
+      - name: Build speech pack and app from source
+        run: |
+          (cd tools/speech-pack && npm ci --no-audit --no-fund)
+          python tools/build_speech_pack.py --transformers tools/speech-pack/node_modules/@huggingface/transformers --model models/whisper-base.en
+          python tools/build_offline.py --all-in-one
+
+      - name: Same bytes as the released files?
+        run: |
+          {
+            same() { [ "$(tr -d '\r' < "$1")" = "$(git show HEAD:"$1" | tr -d '\r')" ]; }
+            same dist/pci-speech-pack.sha256 && echo "PASS  speech engine rebuilt byte-identical ($(cat dist/pci-speech-pack.sha256))" || echo "FAIL  speech engine differs from the released one (built $(cat dist/pci-speech-pack.sha256))"
+            same dist/PCI-Case-Deck.sha256 && echo "PASS  PCI-Case-Deck.html rebuilt byte-identical ($(cat dist/PCI-Case-Deck.sha256))" || echo "FAIL  PCI-Case-Deck.html differs from the released one (built $(cat dist/PCI-Case-Deck.sha256))"
+          } | tee build-results.txt
+
+      - name: Unzip the way Finder does, into a folder with spaces, run the Mac launcher
+        if: always()
+        run: |
+          D="$HOME/PCI Test/Dr Test"; mkdir -p "$D"
+          ditto -x -k dist/PCI-Case-Deck-Mac.zip "$D"          # what double-clicking the zip does
+          A="$D/PCI-Case-Deck"; L="$A/Start PCI Case Deck.command"
+          {
+            sw_vers | tr '\n' ' ' | sed 's/^/INFO  /'; echo
+            [ -x "$L" ] && echo "PASS  launcher is executable after unzipping (double-click works)" || echo "FAIL  launcher lost its executable bit"
+            [ "$(head -c 11 "$L")" = '#!/bin/bash' ] && ! grep -q $'\r' "$L" && echo "PASS  launcher is a Unix script (no Windows line endings)" || echo "FAIL  launcher format"
+            ls -d "/Applications/Google Chrome.app" "/Applications/Microsoft Edge.app" 2>/dev/null | sed 's/^/INFO  installed: /'
+            (cd /tmp && "$L") > launcher-out.txt 2>&1
+            P=""; for i in $(seq 1 40); do P=$(ps -axww -o command | grep -- '--app=file' | grep -v grep | head -1); [ -n "$P" ] && break; sleep 1; done
+            if [ -n "$P" ]; then
+              echo "PASS  launcher started Chrome as an app window"
+              W="file://$(echo "$A" | sed 's/ /%20/g')/PCI-Case-Deck.html"
+              case "$P" in *"--app=$W"*) echo "PASS  launcher opened the right file ($W)";; *) echo "FAIL  launcher URL: $P";; esac
+              for f in '--host-resolver-rules=MAP * ~NOTFOUND' --disable-extensions --disable-sync --disable-background-networking 'PCICaseDeck/Profile'; do
+                case "$P" in *"$f"*) echo "PASS  launcher setting present: $f";; *) echo "FAIL  launcher setting missing: $f";; esac
+              done
+              sleep 8; screencapture -x launcher-screen.png || true
+            else echo "FAIL  launcher did not start Chrome ($(cat launcher-out.txt))"; fi
+            pkill -f PCICaseDeck/Profile || true
+          } | tee launcher-results.txt
+          ! grep -q '^FAIL' launcher-results.txt
+
+      - name: Run the app in Chrome and in Edge for Mac (end to end)
+        if: always()
+        run: |
+          (cd tests/windows && npm ci --no-audit --no-fund)
+          APP="$HOME/PCI Test/Dr Test/PCI-Case-Deck/PCI-Case-Deck.html"
+          : > e2e-results.txt
+          for B in "Google Chrome" "Microsoft Edge"; do
+            X="/Applications/$B.app/Contents/MacOS/$B"
+            if [ ! -x "$X" ]; then echo "INFO  $B not installed on this test Mac: skipped" >> e2e-results.txt; continue; fi
+            echo "INFO  ===== $B =====" >> e2e-results.txt
+            BROWSER_EXE="$X" node tests/windows/e2e.js "$APP" || true
+            cat tests/windows/results.txt >> e2e-results.txt
+          done
+          cat e2e-results.txt
+
+      - name: Report
+        if: always()
+        run: |
+          all=$(cat build-results.txt launcher-results.txt e2e-results.txt 2>/dev/null | grep -v '^INFO  transcript')
+          echo "$all" > "$GITHUB_STEP_SUMMARY"
+          enc=$(printf '%s' "$all" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+          if echo "$all" | grep -q '^FAIL'; then echo "::error title=Mac test results::$enc"; exit 1; else echo "::notice title=Mac test results::$enc"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-test-results
+          path: |
+            build-results.txt
+            launcher-results.txt
+            launcher-screen.png
+            e2e-results.txt

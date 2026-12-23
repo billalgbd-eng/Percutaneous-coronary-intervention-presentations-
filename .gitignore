@@ -11,3 +11,4 @@ dist/PCI-Case-Deck.html
 dist/PCI-Case-Deck-Windows.zip
 node_modules/
 tests/windows/results.txt
+dist/PCI-Case-Deck-Mac.zip

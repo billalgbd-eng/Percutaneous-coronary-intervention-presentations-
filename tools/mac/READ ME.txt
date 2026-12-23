@@ -1,0 +1,64 @@
+PCI CASE DECK - offline teaching-deck maker for complex PCI
+=============================================================
+
+What it is
+  One program that turns a case folder (AVI/MP4 cines, JPEG/TIFF stills, the cath
+  report) and a voice note into a PowerPoint teaching deck. The voice recognition
+  (Whisper) is built in. Everything runs on this computer; nothing is sent anywhere.
+  Free: no account, no subscription, no internet. All parts are open-source.
+
+Install (once, on a Mac)
+  1. Install Google Chrome or Microsoft Edge (both free) if you have neither.
+     Safari is not supported.
+  2. Double-click PCI-Case-Deck-Mac.zip to unzip it, and move the PCI-Case-Deck folder
+     somewhere you keep, e.g. Documents.
+  3. Optional check that the file is genuine: open Terminal in that folder and run
+        shasum -a 256 PCI-Case-Deck.html
+     and compare with the value you were given.
+  4. First start: right-click "Start PCI Case Deck.command" > Open > Open. (macOS asks
+     once because the launcher is not from the App Store. If it still refuses: System
+     Settings > Privacy & Security > Open Anyway.) After that a double-click is enough.
+  5. Dock icon: drag "Start PCI Case Deck.command" to the right-hand end of the Dock.
+
+Quick deck (the fast way: report + one click)
+  Once: on the Quick deck screen press "Set exports folder" and choose the folder on
+  your external drive where Synapse exports go (e.g. the external drive's "PCI exports" folder). Allow access.
+  Each case:
+  1. In Synapse, Export the study (JPEG Lossless) into that folder.
+  2. Copy the report from your scribe and paste it into the Quick deck box (or save
+     it as .txt or .docx into the study's folder).
+  3. Press "Make deck from newest study" (choose Allow if the browser asks).
+  The app keeps the key runs (diagnostic views, working shots, final views, IVUS),
+  puts each report sentence on its run and saves the .pptx into the study folder.
+  Open it and check it before you show it. Tick "Let me check the picked runs" if you
+  want to change the runs first. Patient name, date of birth and number lines in the
+  report are left out, but always check the slides yourself.
+
+Step by step
+  Double-click the launcher. The app opens in its own window (a few seconds the
+  first time: the speech engine is about 80 MB).
+  1. Clips: load the case folder. Either a DICOM export of the whole study (Synapse:
+     Export > DICOM > local folder), then click runs in "Pick runs" to keep or skip them;
+     or numbered files (01 pre angio.avi, 02 wiring.avi ...).
+  2. Story: press Record (or "Transcribe a voice note file") and talk through the case.
+     The first time, Windows asks to allow the microphone: Allow.
+  3. Check the slide preview, then Export: the .pptx goes to your Downloads folder.
+
+Keep it confidential
+  - Every start is blank. Nothing about a case is saved on the computer; closing the
+    window erases it (the app asks first). To keep your work, use "Save case file"
+    (text and settings only, no images) and keep that file somewhere private.
+  - Keep patient files on this computer or on an encrypted drive approved by your trust
+    (e.g. BitLocker To Go). Do not put them on Google Drive, email or drives you share.
+    The deck is saved beside the study: delete the export when you no longer need it.
+  - Name files by step, never by patient (01 pre angio.avi, not SMITH_J.avi).
+  - Do not use Mac dictation (Fn key / Siri) or other online dictation: use Record here.
+  - Turn on FileVault (System Settings > Privacy & Security) if patient exports are on this Mac.
+
+Troubleshooting
+  - "cannot be opened because it is from an unidentified developer": right-click the
+    launcher > Open > Open, or System Settings > Privacy & Security > Open Anyway.
+  - Microphone refused: System Settings > Privacy & Security > Microphone > allow
+    Google Chrome (or Microsoft Edge).
+  - Folder access: if macOS asks whether Chrome may access files on a removable volume
+    or in Documents, choose Allow.

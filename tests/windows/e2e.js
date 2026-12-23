@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), http = req
 const JSZip = require('../../app/vendor/jszip.min.js');
 
 const HTML = path.resolve(process.argv[2]);
-const URL_ = 'file:///' + HTML.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:');
+const URL_ = 'file:///' + HTML.replace(/\\/g, '/').replace(/^\//, '').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:');   // C:\… on Windows, /Users/… on a Mac
 const FIX = path.resolve(__dirname, '../fixtures'), WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'pci test '));
 const LAUNCHER_FLAGS = ['--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'];
 const results = [], fail = [];
@@ -27,7 +27,7 @@ fs.copyFileSync(path.join(FIX, 'report.txt'), path.join(CASE, 'cath report.txt')
 fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
 
 (async () => {
-  info(`Windows ${os.release()} · ${os.cpus().length} CPUs · ${os.cpus()[0].model}`);
+  info(`${{win32: 'Windows', darwin: 'macOS'}[process.platform] || os.type()} ${os.release()} · ${os.cpus().length} CPUs · ${os.cpus()[0].model}`);
   info(`app file: ${HTML}`);
   info(`app SHA-256: ${crypto.createHash('sha256').update(fs.readFileSync(HTML)).digest('hex')}`);
 

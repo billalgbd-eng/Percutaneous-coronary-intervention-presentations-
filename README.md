@@ -12,6 +12,21 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
 
 ## Offline app
 
+### Mac
+
+To build the Mac package, run `python tools/build_offline.py --all-in-one`, which also writes
+`dist/PCI-Case-Deck-Mac.zip`. To install it, unzip it, then right-click
+**Start PCI Case Deck.command** → Open (macOS asks this only the first time). The launcher opens
+the app in Chrome, or in Edge if Chrome isn't installed, with the same settings as the Windows
+launcher: its own profile, no extensions or sync, and every internet lookup blocked. Safari is not
+supported. `.github/workflows/mac-test.yml` runs on a fresh Mac and:
+
+1. builds the app,
+2. checks it is byte-identical to the released file,
+3. unzips it the way Finder does,
+4. checks the launcher, and
+5. runs the full end-to-end test in both Chrome and Edge.
+
 ### Quick deck: report + one click
 
 For a whole study exported from Synapse (DICOM):
