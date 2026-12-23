@@ -17,7 +17,21 @@ Install (once)
   3. Desktop icon: right-click "Start PCI Case Deck.bat" > Show more options >
      Send to > Desktop (create shortcut). Rename the shortcut "PCI Case Deck".
 
-Use
+Quick deck (the fast way: report + one click)
+  Once: on the Quick deck screen press "Set exports folder" and choose the folder on
+  your external drive where Synapse exports go (e.g. E:\PCI exports). Allow access.
+  Each case:
+  1. In Synapse, Export the study (JPEG Lossless) into that folder.
+  2. Copy the report from your scribe and paste it into the Quick deck box (or save
+     it as .txt or .docx into the study's folder).
+  3. Press "Make deck from newest study" (choose Allow if Edge asks).
+  The app keeps the key runs (diagnostic views, working shots, final views, IVUS),
+  puts each report sentence on its run and saves the .pptx into the study folder.
+  Open it and check it before you show it. Tick "Let me check the picked runs" if you
+  want to change the runs first. Patient name, date of birth and number lines in the
+  report are left out, but always check the slides yourself.
+
+Step by step
   Double-click the desktop icon. The app opens in its own window (a few seconds the
   first time: the speech engine is about 80 MB).
   1. Clips: load the case folder. Either a DICOM export of the whole study (Synapse:
@@ -31,8 +45,9 @@ Keep it confidential
   - Every start is blank. Nothing about a case is saved on the computer; closing the
     window erases it (the app asks first). To keep your work, use "Save case file"
     (text and settings only, no images) and keep that file somewhere private.
-  - Keep patient files on this computer. Do not put them on Google Drive, email or USB
-    sticks you share.
+  - Keep patient files on this computer or on an encrypted drive approved by your trust
+    (e.g. BitLocker To Go). Do not put them on Google Drive, email or drives you share.
+    The deck is saved beside the study: delete the export when you no longer need it.
   - Name files by step, never by patient (01 pre angio.avi, not SMITH_J.avi).
   - Do not use Windows dictation (Win+H) or other online dictation: use Record here.
 

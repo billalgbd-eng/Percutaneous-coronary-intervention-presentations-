@@ -12,6 +12,31 @@ Two ways to turn a complex PCI case into a teaching PowerPoint:
 
 ## Offline app
 
+### Quick deck: report + one click
+
+For a whole study exported from Synapse (DICOM):
+
+1. Once: **Set exports folder** → the folder on the external drive that Synapse exports into.
+2. Paste the scribe's report into the Quick deck box (or save it as `.txt` / `.docx` in the study folder).
+3. **Make deck from newest study**.
+
+The app reads the newest study straight from the drive (nothing is copied to the PC) and picks
+the key runs:
+
+* **Diagnostic:** runs up to the first repeated projection (up to 4).
+* **Procedure:** the last shot of each working-view streak.
+* **Final:** the trailing views back to the first repeat (up to 3).
+* **IVUS:** up to 2 runs.
+* **Left out:** test shots and screen captures.
+
+The deck has 12 runs at most. Each report sentence goes to the baseline / procedure / IVUS / final
+group in report order, and the procedure slides are named Wiring, Lesion prep or Stenting from
+their sentences. Lines such as `Patient name:`, `DOB:` and `Hospital number:`, and any sentence
+that looks like a name, date or long number, never reach a slide. The `.pptx` is saved into the
+study folder. Tick **Let me check the picked runs** to review the run grid before it builds.
+
+### Step by step
+
 1. Copy `dist/pci-case-deck-offline.html` to the cath lab PC and double-click it.
    The green "Offline · nothing leaves this computer" badge confirms it is the local build.
 2. **Case**: type the outline and learning points, paste the procedure report.

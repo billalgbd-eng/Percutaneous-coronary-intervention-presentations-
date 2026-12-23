@@ -165,6 +165,50 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(derrs.length === 0, 'no errors with DICOM', derrs.slice(0, 2).join(' | '));
   await d.close();
 
+  // 9. Quick deck: remembered exports folder → newest study → key runs picked → report placed → deck saved beside the study
+  const EXP = path.join(WORK, 'Exports'), cpdir = (a, b) => { fs.mkdirSync(b, {recursive: true}); for (const n of fs.readdirSync(a)) { const s = path.join(a, n), t2 = path.join(b, n); fs.statSync(s).isDirectory() ? cpdir(s, t2) : fs.copyFileSync(s, t2); } };
+  const touch = (dir, when) => { for (const n of fs.readdirSync(dir)) { const s = path.join(dir, n); if (fs.statSync(s).isDirectory()) touch(s, when); else fs.utimesSync(s, when, when); } };
+  cpdir(STUDY, path.join(EXP, 'Study 1')); cpdir(path.join(FIX, 'dicom-workflow'), path.join(EXP, 'Study 2'));
+  touch(path.join(EXP, 'Study 1'), new Date(Date.now() - 3 * 864e5)); touch(path.join(EXP, 'Study 2'), new Date(Date.now() - 36e5));   // the older study sorts first by name
+  const q = await ctx.newPage(); const qerrs = []; q.on('pageerror', e => qerrs.push(e.message)); q.on('dialog', x => x.accept());
+  await q.goto(URL_ + '#selftest', {timeout: 180000}); await q.waitForTimeout(1500);
+  ok(await q.isVisible('#quick') && await q.isDisabled('#q-newest'), 'Quick deck shown first; one-click button waits for an exports folder');
+  await q.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'qtest'; i.webkitdirectory = true; i.multiple = true; document.body.append(i); });
+  await q.setInputFiles('#qtest', EXP);
+  await q.evaluate(() => {          // the exports folder as the browser hands it over after "Set exports folder"; writes are captured
+    window.__written = {};
+    const dir = name => ({kind: 'directory', name, kids: new Map(), async *values() { yield* this.kids.values(); },
+      async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+      async getFileHandle(n) { const chunks = []; return {createWritable: async () => ({write: async x => chunks.push(x), close: async () => { window.__written[n] = new Blob(chunks); }})}; }});
+    const root = dir('Exports');
+    for (const f of document.querySelector('#qtest').files) { const parts = f.webkitRelativePath.split('/').slice(1); let d = root;
+      parts.slice(0, -1).forEach(n => { if (!d.kids.has(n)) d.kids.set(n, dir(n)); d = d.kids.get(n); }); d.kids.set(parts.at(-1), {kind: 'file', name: parts.at(-1), getFile: async () => f}); }
+    window.__pciTest.setRoot(root); });
+  t = Date.now(); await q.click('#q-newest');
+  await q.waitForFunction(() => /^(Done|Couldn't)/.test(document.querySelector('#q-status').textContent), null, {timeout: 600000});
+  const qst = await q.textContent('#q-status'), qms = Date.now() - t;
+  ok(/^Done/.test(qst) && /of 29 runs/.test(qst), 'Quick deck: one click found the newest study (not the older one)', qst.slice(0, 160));
+  const kept = await q.$$eval('#pickgrid .tile[aria-pressed=true] span', e => e.map(x => x.textContent));
+  ok(kept.length >= 8 && kept.length <= 12 && kept.filter(x => /IVUS/.test(x)).length === 2, 'Quick deck: key runs picked automatically (diagnostic, working, IVUS, final; test shot and screen capture left out)', `${kept.length} kept: ${kept.join(' | ')}`.slice(0, 300));
+  ok(/CTO PCI · LAD/.test(await q.inputValue('#f-title')), 'Quick deck: report read from the Word file; title made from it', await q.inputValue('#f-title'));
+  const qn = await q.evaluate(() => Object.keys(window.__written));
+  const qb = qn.length && Buffer.from(await q.evaluate(async n => { const u = new Uint8Array(await window.__written[n].arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, qn[0]), 'base64');
+  ok(qn.length === 1 && /\.pptx$/.test(qn[0]), 'Quick deck: PowerPoint saved straight into the study folder', `${qn[0]} · ${qb ? (qb.length / 1048576).toFixed(1) : 0} MB in ${qms} ms`);
+  if (qb) { fs.writeFileSync(path.join(WORK, 'quick deck.pptx'), qb);
+    const qz = await JSZip.loadAsync(qb), slides = {}; let qleak = false;
+    for (const n of Object.keys(qz.files).filter(n => !qz.files[n].dir)) { const x = await qz.file(n).async('string'); if (/TESTPATIENT|SYNTHETIC|99999999|1900/.test(x)) qleak = true;
+      const m = n.match(/^ppt\/slides\/slide(\d+)\.xml$/); if (m) slides[m[1]] = (x.match(/<a:t>[^<]*/g) || []).map(y => y.slice(5)).join(' | '); }
+    ok(!qleak, 'Quick deck: no patient name, date of birth or number in the deck (report header lines dropped)');
+    const on = (word, phase) => Object.values(slides).some(v => v.includes(word) && new RegExp(`\\| ${phase} \\|`).test(v));
+    const placed = [['septal collaterals', 'Baseline'], ['Gaia', 'Wiring'], ['Shockwave', 'Lesion prep'], ['Xience', 'Stenting'], ['MSA', 'IVUS'], ['TIMI 3', 'Final']];
+    ok(placed.every(([w, ph]) => on(w, ph)), 'Quick deck: each report sentence on a run of the right phase', placed.map(([w, ph]) => `${w}→${ph} ${on(w, ph) ? 'ok' : 'MISSING'}`).join(', '));
+    ok(Object.keys(qz.files).filter(n => /media\/.*\.mp4$/.test(n)).length >= 6, 'Quick deck: runs are playing videos in the deck'); }
+  await q.check('#q-review'); await q.setInputFiles('#q-folder', path.join(EXP, 'Study 2'));
+  await q.waitForFunction(() => /^(Picked|Couldn't)/.test(document.querySelector('#q-status').textContent), null, {timeout: 300000});
+  ok(/^Picked/.test(await q.textContent('#q-status')) && await q.isVisible('#pickgrid'), 'Quick deck: "check the picked runs first" stops at the run picker', (await q.textContent('#q-status')).slice(0, 120));
+  ok(qerrs.length === 0, 'no errors with Quick deck', qerrs.slice(0, 2).join(' | '));
+  await q.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');
