@@ -44,6 +44,7 @@ Clinical meeting (the whole week: one deck per case + an agenda)
   Slides show the accession number only. Patient name and hospital number are used in
   memory to find the report, never shown or saved. Decks are not for diagnosis: open
   the original study in Synapse when a detail matters.
+  For the fellow who runs the meeting: see "FELLOW GUIDE - clinical meeting.txt".
 
 Step by step
   Double-click the desktop icon. The app opens in its own window (a few seconds the

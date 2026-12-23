@@ -121,7 +121,7 @@ def all_in_one(doc: str, sha: str) -> None:
     z = ROOT / "dist" / "PCI-Case-Deck-Windows.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.write(one, "PCI-Case-Deck/PCI-Case-Deck.html")
-        for name in ("Start PCI Case Deck.bat", "READ ME.txt"):
+        for name in ("Start PCI Case Deck.bat", "READ ME.txt", "FELLOW GUIDE - clinical meeting.txt"):
             # Windows line endings so Notepad and cmd.exe read them properly
             zf.writestr("PCI-Case-Deck/" + name, (win / name).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n"))
     print(f"{z.relative_to(ROOT)}  ({z.stat().st_size / 1e6:.0f} MB)")

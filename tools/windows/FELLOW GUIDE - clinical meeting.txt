@@ -1,0 +1,149 @@
+CLINICAL MEETING DECKS - STEP-BY-STEP GUIDE FOR THE FELLOW
+==========================================================
+
+What you are doing and the rules
+  You prepare the week's cases the day before, then run the meeting from PowerPoint.
+  No radiographer or Synapse viewer is needed in the room. The PCI case deck app reads
+  the week's DICOM studies and reports and builds one deck per case plus an agenda deck.
+  It works offline: nothing leaves the computer.
+
+  Rules that always apply:
+  - Patient data stays on the trust-encrypted external drive and the trust computer.
+    Never email, upload or copy the decks anywhere else.
+  - Slides show the accession number only. If you ever see a name, date of birth or
+    hospital number on a slide, delete that text and tell the consultant.
+  - The decks are for discussion, not diagnosis. When a detail matters (a borderline
+    lesion, a dissection, a measurement), open the original study in Synapse.
+  - The consultant's own cases (about 1 in 4) need the consultant's run choices.
+    Colleagues' cases are picked automatically.
+  - Use the decks only within the meeting's approved governance (IG/DPIA sign-off).
+
+
+Once only: setup
+  1. Get PCI-Case-Deck-Windows.zip from the consultant. Right-click it, choose
+     Properties, tick Unblock if shown, then right-click and choose Extract All into
+     a folder you keep, such as Documents\PCI-Case-Deck.
+  2. Make a desktop icon: right-click Start PCI Case Deck.bat, choose Show more
+     options, then Send to, Desktop (create shortcut). The app opens in its own Edge
+     window with the internet blocked.
+  3. On the drive, make one folder per meeting week with two folders inside it:
+       E:\Meeting week\Studies    for the DICOM exports
+       E:\Meeting week\Reports    for the reports
+  4. Open the app, click the Meeting tab and type the CONSULTANT'S surname exactly as
+     it appears on the reports' operator line, e.g. Smith. The app remembers it, and
+     those cases get flagged for hand-picking.
+  5. Check the drive is encrypted (BitLocker To Go asks for a password when you plug
+     it in). If it doesn't, stop and ask IT.
+
+
+The day before: export, build, check
+  Allow time for this the afternoon before, not the morning of the meeting. How long
+  a full week takes to build has not been measured yet: time your first run.
+
+  A. Export the studies from Synapse
+     1. Plug in the encrypted drive.
+     2. In Synapse, for each case on the meeting list: Export, DICOM, to a local
+        folder: E:\Meeting week\Studies. One subfolder per study is fine.
+     3. In the compression options tick JPEG Lossless. Never choose lossy JPEG.
+     4. If Synapse says "transfer failed", export that study again on its own. If it
+        fails twice, note the accession number and tell the consultant.
+
+  B. Save the reports
+     1. Save each case's cath report into E:\Meeting week\Reports as PDF (or Word
+        or .txt).
+     2. The PDF must contain text: if you can select words in it, it's fine. A
+        scanned image can't be read.
+     3. Any file name works. If it holds the accession number, the match is certain.
+
+  C. Build the decks
+     1. Open PCI Case Deck from the desktop icon and click the Meeting tab.
+     2. Check the surname box shows the consultant's surname and the meeting date is
+        right.
+     3. Press "1 - Choose the studies folder", pick E:\Meeting week\Studies and choose
+        Allow when Edge asks.
+     4. Press "2 - Choose the reports folder" and pick E:\Meeting week\Reports.
+     5. Check the case list, row by row:
+        - Green means matched by accession, hospital number or name: fine.
+        - Amber "check" means matched by date and time only: open the report
+          drop-down and confirm it's the right one.
+        - Red "not found": choose the right report from the drop-down.
+        - Untick any case not for discussion (e.g. a diagnostic-only study).
+     6. Rows ticked "Yours" are the consultant's cases. The consultant presses Pick
+        runs, chooses the runs and presses Back to meeting. If the consultant isn't
+        there, those cases are still built with automatic picks and can be redone
+        later.
+     7. Press "3 - Build all decks" and leave it running. Don't close the window. If
+        it stops part-way, press Build all decks again: finished decks are kept and
+        only the rest are built.
+
+  D. Check the decks (about 1 minute per case)
+     The decks are in E:\Meeting week\Studies\Meeting <date>. Open each deck and check:
+     [ ] The pre, procedure and post runs are there, and the cines play.
+     [ ] No name, date of birth or hospital number appears on any slide.
+     [ ] The summary and conclusion match the case.
+     To fix a wrong run choice: Pick runs (or tick "Yours" first for a colleague's
+     case), change the runs, Back to meeting, Build all decks again. Only that case
+     is rebuilt.
+     Last, open 00_Agenda.pptx, start the slideshow (F5) and click one case to check
+     the link opens it.
+
+
+Meeting day: running it
+  1. Arrive 10 minutes early. Plug the encrypted drive into the meeting-room computer
+     and unlock it.
+  2. Open E:\Meeting week\Studies\Meeting <date> and double-click 00_Agenda.pptx.
+     Don't copy the folder anywhere: the agenda links only work with all the decks
+     together in that folder.
+  3. Press F5 to start the slideshow and go to the case list slide.
+  4. Click the first case. Its deck opens as a slideshow:
+     - Cines start on their own and loop.
+     - Use the arrow keys or click to move through the slides.
+     - Press B for a black screen during discussion, and B again to come back.
+  5. At the end of the case (or press Esc), PowerPoint returns you to the agenda.
+     Click the next case.
+  6. If someone asks to see a run that isn't in the deck, or needs diagnostic detail,
+     open the study in Synapse and come back to the agenda afterwards.
+  7. When the meeting ends, close PowerPoint, eject the drive and take it with you.
+
+
+Troubleshooting
+  "No DICOM studies found"
+      You picked the wrong folder or the export failed. Pick the Studies folder
+      itself and check it contains files.
+  Case shows 0 runs
+      The export holds only stills or reports. Export that study again from Synapse.
+  A report shows "not found"
+      Choose it from the drop-down. Reports are listed by number, date and procedure
+      type, never by name.
+  "Unreadable: scanned PDFs"
+      Save that report again as a text PDF or Word file, then choose the reports
+      folder again.
+  "compression ... not supported"
+      Export that study again with JPEG Lossless ticked.
+  A case "failed" in the build list
+      Read the reason shown in the list, fix it and press Build all decks again: only
+      the failed case is rebuilt.
+  Edge says the folder can't be opened
+      Press the button again and use the ordinary folder window. The decks then go to
+      Downloads: move them into one folder together.
+  Agenda link does nothing
+      The decks aren't in the same folder as the agenda. Open the case deck directly
+      from the folder.
+  A cine doesn't play
+      Click it once. If it still doesn't play, open that run in Synapse.
+  A name or number on a slide
+      Delete it from that slide, save, and tell the consultant.
+
+  Anything else: note the accession number and the exact message on screen and send
+  them to the consultant. Never send screenshots that show patient details.
+
+
+After the meeting
+  1. Keep or delete the week's folder as the trust's retention policy says. If unsure,
+     ask the consultant; don't keep copies anywhere else.
+  2. Optional, to improve the automatic picks: in the Meeting tab press "Save run
+     profiles". The file holds run timings, views and picks only: no images, names,
+     numbers, dates or accession numbers. Open it to check, then give it to the
+     consultant.
+  3. Tell the consultant about any case where the automatic picks missed something
+     important (e.g. a complication run). Those reports improve the picks for everyone.
