@@ -209,6 +209,28 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(qerrs.length === 0, 'no errors with Quick deck', qerrs.slice(0, 2).join(' | '));
   await q.close();
 
+  // 10. Learning: a simulated doctor who keeps different runs from the rule; 3 reviewed cases, then the 4th is picked their way
+  const POLICY = new Set([1, 2, 11, 13, 19, 21, 22, 24, 25, 26, 27]);   // minutes of the runs this "doctor" keeps
+  const lp = await ctx.newPage(); const lerrs = []; lp.on('pageerror', e => lerrs.push(e.message)); lp.on('dialog', x => x.accept());
+  await lp.goto(URL_, {timeout: 180000}); await lp.evaluate(() => localStorage.removeItem('pcideck:picklog')); await lp.reload(); await lp.waitForTimeout(1500);
+  await lp.check('#q-review');
+  const lstate = () => lp.$$eval('#pickgrid .tile', ts => ts.map(x => [+x.querySelector('span').textContent.slice(3, 5), x.getAttribute('aria-pressed') === 'true']));
+  const lhits = [];
+  for (let k = 1; k <= 4; k++) {
+    await lp.click('#tabs button[data-step=case]'); await lp.setInputFiles('#q-folder', path.join(FIX, 'dicom-workflow'));
+    await lp.waitForFunction(() => /^(Picked|Couldn't)/.test(document.querySelector('#q-status').textContent), null, {timeout: 300000});
+    const st = await lstate(), on = st.filter(([, v]) => v).map(([m]) => m); lhits.push(`${on.filter(m => POLICY.has(m)).length}/${POLICY.size}+${on.filter(m => !POLICY.has(m)).length}`);
+    if (k === 4) break;
+    for (const [i, [m, v]] of st.entries()) if (v !== POLICY.has(m)) await (await lp.$$('#pickgrid .tile'))[i].click();
+    const [ldl] = await Promise.all([lp.waitForEvent('download', {timeout: 300000}), lp.click('#go')]); await ldl.path();
+  }
+  const note = await lp.textContent('#learnnote'), last = lhits[3].split(/[/+]/).map(Number);
+  ok(/Using learned picks/.test(note) && /learned from your 3 cases/.test(await lp.textContent('#q-status')) && last[0] >= 10 && last[2] <= 2,
+    'Learning: after 3 reviewed cases the picks follow the doctor, and the held-out test is reported', `doctor's runs caught/extra per case: ${lhits.join(', ')} · ${note.slice(0, 220)}`);
+  ok(!/TESTPATIENT|SYNTHETIC|99999999|1900|LAO|RAO|CRA|CAU/.test(await lp.evaluate(() => localStorage.getItem('pcideck:picklog'))), 'Learning keeps only numbers (no names, captions or angles)');
+  ok(lerrs.length === 0, 'no errors while learning', lerrs.slice(0, 2).join(' | '));
+  await lp.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');

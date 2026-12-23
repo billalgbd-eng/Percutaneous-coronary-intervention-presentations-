@@ -193,6 +193,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
         <h3 style="margin:18px 0 4px">Pick runs <span class="note" id="pickcount"></span></h3>
         <p class="note" style="margin:0 0 8px">Every run in time order. Click a run to keep or skip it; hover (or tap ▶) to play. Only kept runs are converted and become slides. Very short runs (test shots) start skipped. <button class="btn sm" id="keepall">Keep all</button> <button class="btn sm" id="skipall">Skip all</button></p>
         <div id="pickgrid"></div>
+        <p class="note" style="margin:8px 0 0"><span id="learnnote"></span> <button class="btn sm" id="forgetpicks">Forget my picks</button></p>
       </div>
       <div id="cliplist"></div>
       <details id="redactbox" open>
@@ -690,6 +691,8 @@ async function addFiles(list) {
         c.when = m.time ? new Date(m.time).toISOString().slice(11, 16) : '';
         if (m.kind === 'video' && m.dc.n < 8) { c.skip = true; tally.skipped++; }        // a test shot, not a run
         tally.dicom++; if (m.burned) tally.burned++; if (!m.fpsKnown && m.kind === 'video') tally.nofps++;
+        const l0 = lum(await frameOf(c, 0)), lm = c.kind === 'video' ? lum(await frameOf(c, Math.floor(c.n * .5))) : l0;
+        c.contrast = Math.max(-1, Math.min(1, ((l0.mean - lm.mean) + (l0.dark - lm.dark)) / 40));   // ~0 for a wire-only run, positive when contrast fills
         await frameOf(c, 0);
       } else { tally.other++; continue; }
       c.poster = Math.floor(c.n * .5);
@@ -702,7 +705,7 @@ async function addFiles(list) {
     renderClips();
     if (!c.err) await refreshThumb(c);
   }
-  if (tally.dicom) tally.picked = autoPick();
+  if (tally.dicom) { tally.picked = autoPick(); pickSeen = step === 'clips'; }
   if (!pending && usable().some(c => c.num != null)) $('#sortby').value = 'name';
   else if (!pending && tally.dicom) $('#sortby').value = 'time';
   if (pending) applyPending(); else sortClips();
@@ -779,7 +782,7 @@ const clipOf = el => clips.find(c => c.id === el.closest('.clip')?.dataset.id);
 function renderPicker() {
   const all = clips.filter(c => !c.err), el = $('#picker');
   el.hidden = !(all.some(c => c.src === 'dicom') || all.length >= 8); if (el.hidden) return;
-  $('#pickcount').textContent = `· ${all.filter(c => !c.skip).length} of ${all.length} kept`;
+  $('#pickcount').textContent = `· ${all.filter(c => !c.skip).length} of ${all.length} kept`; renderLearn();
   $('#pickgrid').innerHTML = all.map(c => `<button class="tile" data-id="${c.id}" aria-pressed="${!c.skip}" title="${c.skip ? 'Skipped: click to keep' : 'Kept: click to skip'}"><canvas width="132" height="132"></canvas>${c.burned ? '<i>check text</i>' : ''}<b>${c.kind === 'video' ? (c.n / c.fps).toFixed(1) + ' s' : 'still'}</b><span>${esc([c.when, c.caption || c.phase].filter(Boolean).join(' · ') || c.name)}</span></button>`).join('');
   all.forEach(c => { if (!c.thumb) return; const cv = document.querySelector(`#pickgrid [data-id="${c.id}"] canvas`), im = new Image();
     im.onload = () => { cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); }; im.src = c.thumb; });
@@ -790,6 +793,7 @@ $('#pickgrid').addEventListener('mouseover', e => { const t = e.target.closest('
   if (c && c.kind === 'video' && !c.playing) play(c, t.querySelector('canvas')); });
 $('#pickgrid').addEventListener('mouseout', e => { const t = e.target.closest('.tile'), c = t && clips.find(x => x.id === t.dataset.id);
   if (c && !t.contains(e.relatedTarget)) c.playing = false; });
+$('#forgetpicks').onclick = () => { store.set('picklog', []); evalLearner(); renderLearn(); };
 $('#keepall').onclick = () => { clips.forEach(c => c.skip = false); automatch(); renderClips(); renderDeck(); };
 $('#skipall').onclick = () => { clips.forEach(c => c.skip = true); automatch(); renderClips(); renderDeck(); };
 $('#cliplist').addEventListener('input', e => {
@@ -960,6 +964,67 @@ function align(items, cs) {      // monotonic alignment of items onto clips → 
    to the first repeat from the end, the rest is the procedure (the last shot of each working-view streak). */
 const projKey = c => { const a = String(c.caption || '').match(/\b(LAO|RAO|AP)\b(?:\s+(\d+))?(?:\s+(CRA|CAU)\s+(\d+))?/); if (!a) return c.caption || c.id;
   const r10 = x => Math.round((+x || 0) / 10) * 10; return `${a[1]}${r10(a[2])}${a[3] || ''}${a[3] ? r10(a[4]) : ''}`; };
+/* ---------- learning your picks: everything stays on this computer ----------
+   Per run only numbers: place in the sequence, phase from the rule, angle repeats, length, gaps, contrast.
+   No images, captions, angles, dates or names are kept. Learned picks replace the rule only when, tested on
+   each of your reviewed cases with that case held out, they match your choices better than the rule did. */
+const lum = img => { const cv = document.createElement('canvas'); cv.width = cv.height = 24; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, 24, 24);
+  const d = g.getImageData(3, 3, 18, 18).data, v = []; for (let k = 0; k < d.length; k += 4) v.push((d[k] + d[k + 1] + d[k + 2]) / 3);
+  v.sort((a, b) => a - b); return {mean: v.reduce((a, b) => a + b, 0) / v.length, dark: v[Math.floor(v.length * .1)]}; };
+const caseRuns = () => clips.filter(c => !c.err && c.src === 'dicom' && !(c.kind === 'video' && c.n < 8)).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
+function runFeatures(all) {
+  const n = all.length, keys = all.map(projKey), cnt = {}, L = x => Math.log1p(Math.max(0, x)); keys.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+  const gap = (c, j) => all[j] ? Math.min(3, L(Math.abs((all[j].mtime || 0) - (c.mtime || 0)) / 60000)) : 3;
+  return all.map((c, i) => [1, i / Math.max(1, n - 1), +(c.role === 'pre'), +(c.role === 'mid'), +(c.role === 'final'), +(c.role === 'ivus'),
+    +(keys[i] !== keys[i - 1]), +(keys[i] !== keys[i + 1]), L(cnt[keys[i]] - 1) / 2, +(keys.indexOf(keys[i]) === i), +(keys.lastIndexOf(keys[i]) === i),
+    L(c.n) / 5, c.kind === 'video' ? L(c.n / (c.fps || 15)) / 2 : 0, gap(c, i - 1), gap(c, i + 1), c.contrast || 0, +(c.kind === 'image'), +!!c.burned]
+    .map(v => Math.round(v * 1000) / 1000));
+}
+function fitLR(X, y) {           // logistic regression, class-balanced, lightly regularised
+  const d = X[0].length, w = new Array(d).fill(0), pos = y.reduce((a, b) => a + b, 0), wp = (y.length - pos) / Math.max(1, pos);
+  for (let t = 0; t < 600; t++) { const g = new Array(d).fill(0); let W = 0;
+    X.forEach((x, i) => { const p = 1 / (1 + Math.exp(-x.reduce((a, v, k) => a + v * w[k], 0))), s = y[i] ? wp : 1; W += s; x.forEach((v, k) => g[k] += s * (p - y[i]) * v); });
+    for (let k = 0; k < d; k++) w[k] -= .8 * (g[k] / W + (k ? .02 * w[k] : 0)); }
+  return w;
+}
+const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+function learnedPick(F, train) {     // top-K runs by the model trained on these cases; K = how many you usually keep
+  const X = train.flatMap(e => e.runs.map(r => r.f)), y = train.flatMap(e => e.runs.map(r => r.kept)), w = fitLR(X, y);
+  const K = Math.max(1, Math.min(F.length, median(train.map(e => e.runs.filter(r => r.kept).length))));
+  const sc = F.map((x, i) => [x.reduce((a, v, k) => a + v * w[k], 0), i]).sort((a, b) => b[0] - a[0]);
+  return new Set(sc.slice(0, K).map(([, i]) => i));
+}
+const agree = (pick, kept) => { const both = pick.filter((p, i) => p && kept[i]).length, np = pick.filter(Boolean).length, nk = kept.filter(Boolean).length;
+  return {caught: nk ? both / nk : 1, used: np ? both / np : 1}; };
+let learner = null;
+function evalLearner() {           // held-out test on your own reviewed cases
+  const log = (store.get('picklog') || []).filter(e => e.runs && e.runs[0] && e.runs[0].f.length === 18);
+  if (!log.length) return (learner = {n: 0});
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const rule = log.map(e => agree(e.runs.map(r => r.rule), e.runs.map(r => r.kept)));
+  const out = {n: log.length, rule: {caught: mean(rule.map(r => r.caught)), used: mean(rule.map(r => r.used))}, log};
+  if (log.length >= 3) { const lr = log.map((e, i) => { const s = learnedPick(e.runs.map(r => r.f), log.filter((_, j) => j !== i)); return agree(e.runs.map((_, k) => s.has(k)), e.runs.map(r => r.kept)); });
+    out.learned = {caught: mean(lr.map(r => r.caught)), used: mean(lr.map(r => r.used))};
+    const f1 = a => 2 * a.caught * a.used / Math.max(1e-9, a.caught + a.used); out.use = f1(out.learned) > f1(out.rule) + .02; }
+  return (learner = out);
+}
+let pickSeen = false, caseId = null;
+function logPicks() {               // after a build from runs you looked at: remember what you kept
+  const all = caseRuns(); if (!pickSeen || all.length < 4 || !all.some(c => 'rulePick' in c)) return;
+  const F = runFeatures(all), log = (store.get('picklog') || []).filter(e => e.id !== caseId);
+  log.push({id: caseId, runs: all.map((c, i) => ({f: F[i], kept: c.skip ? 0 : 1, rule: c.rulePick ? 1 : 0}))});
+  store.set('picklog', log.slice(-200)); evalLearner(); renderLearn();
+}
+const pct = x => Math.round(x * 100) + '%';
+function renderLearn() {
+  const el = $('#learnnote'); if (!el) return; const L = learner || evalLearner(), all = caseRuns();
+  const auto = all.filter(c => c.auto), kept = all.filter(c => !c.skip), both = auto.filter(c => !c.skip).length;
+  const now = all.length ? `This case: ${L.use ? 'learned' : 'rule'} picked ${auto.length}, you keep ${kept.length}, ${both} in common. ` : '';
+  const hist = !L.n ? 'No reviewed cases yet. Tick "check the picked runs", fix the picks and build: each case you review teaches it and tests it.'
+    : `Your ${L.n} reviewed case${L.n > 1 ? 's' : ''}: the rule caught ${pct(L.rule.caught)} of the runs you kept (${pct(L.rule.used)} of its picks you used).` +
+      (L.learned ? ` Learned from you, tested on each case held out: caught ${pct(L.learned.caught)} (${pct(L.learned.used)} used). ${L.use ? 'Using learned picks.' : 'Not better yet: using the rule.'}` : ` Learning starts after 3 cases.`);
+  el.textContent = now + hist;
+}
 function autoPick(cap = 12) {
   const all = clips.filter(c => !c.err && c.src === 'dicom' && !(c.kind === 'video' && c.n < 8)).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
   if (!all.length) return 0;
@@ -973,7 +1038,10 @@ function autoPick(cap = 12) {
   const keep = new Set([...pre, ...keepMid, ...fin, ...keepIv]);
   all.forEach(c => { const i = ang.indexOf(c); c.role = c.isIvus ? 'ivus' : i < 0 ? 'mid' : i < b ? 'pre' : i >= f ? 'final' : 'mid';
     if (!c.userPhase) c.phase = {pre: 'Baseline', final: 'Final', ivus: 'IVUS', mid: ''}[c.role]; });
-  all.forEach(c => { if (all.length > cap || c.burned) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
+  all.forEach(c => c.rulePick = keep.has(c)); caseId = 'k' + Date.now();
+  const L = learner || evalLearner();
+  if (L.use) { const s = learnedPick(runFeatures(all), L.log); all.forEach((c, i) => { c.auto = s.has(i); c.skip = !c.auto; }); return s.size; }
+  all.forEach(c => { c.auto = keep.has(c) || (all.length <= cap && !c.burned); if (all.length > cap || c.burned) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
   return keep.size;
 }
 function roleMatch(items, cs) {      // report sentence → baseline / procedure / IVUS / final group → its runs, in order
@@ -1641,7 +1709,7 @@ async function build() {
     li.textContent = 'PowerPoint assembled'; li.className = 'done';
     const fname = `${(kase.date || today())}_${(s.deck_title || 'PCI case').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60)}.pptx`;
     try { const where = await saveFile(fname, out, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-      st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB) ${where === 'folder' ? 'into the study folder' : 'to your downloads folder'}.`; built = {name: fname, where, mb: out.byteLength / 1048576}; }
+      st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB) ${where === 'folder' ? 'into the study folder' : 'to your downloads folder'}.`; built = {name: fname, where, mb: out.byteLength / 1048576}; logPicks(); }
     catch (e) { st.className = 'status bad'; st.textContent = e.code === 'declined' ? 'Download cancelled. Press Build again to retry.' : `Couldn't save the file: ${e.message || e.code}`; }
   } catch (e) { st.className = 'status bad'; st.textContent = `Couldn't build: ${e.message || e}`; }
   btn.disabled = $('#go').disabled = false;
@@ -1692,7 +1760,7 @@ function show(s) {
   step = s; document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== s);
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.step === s));
   if (s === 'ivus') { placing = null; renderIvus(); }
-  if (s === 'story') { if (usable().some(c => !assign[c.id])) match(); renderBoard(); renderStory(); } if (s === 'clips') drawRedact();
+  if (s === 'story') { if (usable().some(c => !assign[c.id])) match(); renderBoard(); renderStory(); } if (s === 'clips') { drawRedact(); pickSeen = true; }
   try { history.replaceState(null, '', '#' + s); } catch {}
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.step); };
@@ -1739,7 +1807,7 @@ async function quickFiles(files, dir) {
   moved = false; match();
   let held = 0; Object.keys(assign).forEach(id => assign[id] = assign[id].filter(t => idRisk(t) ? (left.push(t), held++, false) : true));   // nothing that looks like a name, date or number goes on a slide unseen
   moved = true; renderClips(); renderDeck();
-  const nrep = Object.values(assign).flat().length, what = `${use.length} of ${ok.length} runs${nrep ? `, ${nrep} report sentence${nrep > 1 ? 's' : ''} placed` : ', no report yet'}${held ? `, ${held} line${held > 1 ? 's' : ''} held back (possible name, date or number)` : ''}`;
+  const nrep = Object.values(assign).flat().length, what = `${use.length} of ${ok.length} runs (${learner && learner.use ? `picks learned from your ${learner.n} cases` : 'rule picks'})${nrep ? `, ${nrep} report sentence${nrep > 1 ? 's' : ''} placed` : ', no report yet'}${held ? `, ${held} line${held > 1 ? 's' : ''} held back (possible name, date or number)` : ''}`;
   if ($('#q-review').checked) { show('clips'); qSay(`Picked ${what}. Check them on the Clips step, then press Build deck.`); return; }
   saveDir = dir; show('export');
   try { await build(); } finally { saveDir = null; }

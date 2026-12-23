@@ -35,6 +35,30 @@ their sentences. Lines such as `Patient name:`, `DOB:` and `Hospital number:`, a
 that looks like a name, date or long number, never reach a slide. The `.pptx` is saved into the
 study folder. Tick **Let me check the picked runs** to review the run grid before it builds.
 
+### Testing and learning the run picks
+
+The built-in rule doesn't look at the images. It reads acquisition order, projections and timing only.
+Treat it as a starting guess until your own cases have tested it.
+
+1. Tick **Let me check the picked runs**, fix the picks, then build.
+2. Each reviewed case is scored against your choices: *the rule caught X% of the runs you kept*.
+3. From 3 reviewed cases on, the app trains a small model on those cases (logistic regression, on
+   this computer). It tests the model on each case with that case held out.
+4. It switches to the learned picks only when they match you better than the rule did. The note
+   under **Pick runs** always says which one is in use.
+
+What the model learns from, per run:
+
+* position in the case and the phase from the rule
+* whether it starts or ends a streak of the same view, and how often that view was used
+* first or last use of its view
+* length
+* the time gap before and after the run
+* contrast filling (frame 0 compared with the middle frame)
+* still image or screen capture
+
+Only these numbers are stored. No images, captions, angles, dates or names. **Forget my picks** clears them.
+
 ### Step by step
 
 1. Copy `dist/pci-case-deck-offline.html` to the cath lab PC and double-click it.
