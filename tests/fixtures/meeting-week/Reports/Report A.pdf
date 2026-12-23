@@ -1,0 +1,48 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1073 >>
+stream
+BT /F1 10 Tf
+1 0 0 1 50 800 Tm (Cardiac catheterisation report) Tj
+1 0 0 1 50 785 Tm (Patient name: ALPHATEST ONE) Tj
+1 0 0 1 50 770 Tm (DOB: 01/01/1900) Tj
+1 0 0 1 50 755 Tm (Operator: Dr A Testop) Tj
+1 0 0 1 50 740 Tm (Accession number: ACC1001) Tj
+1 0 0 1 50 725 Tm (Mr Alphatest was seen on the ward before the procedure.) Tj
+1 0 0 1 50 710 Tm (Indication: NSTEMI with ongoing angina. Referred for angiography and PCI.) Tj
+1 0 0 1 50 695 Tm (Findings: Severe calcified stenosis of the proximal LAD. Moderate disease in the RCA.) Tj
+1 0 0 1 50 680 Tm (Procedure:) Tj
+1 0 0 1 50 665 Tm (The LAD was wired with a Sion Blue wire.) Tj
+1 0 0 1 50 650 Tm (Pre-dilatation with a 2.5 mm NC balloon. Shockwave IVL 3.0 mm, 60 pulses.) Tj
+1 0 0 1 50 635 Tm (A Xience 3.0 x 28 mm stent was deployed, followed by POT with a 3.5 mm NC balloon.) Tj
+1 0 0 1 50 620 Tm (Final angiography showed TIMI 3 flow with no dissection.) Tj
+1 0 0 1 50 605 Tm (Complications: None.) Tj
+1 0 0 1 50 590 Tm (Conclusion: Successful PCI to the proximal LAD after IVL. Continue DAPT for 12 months.) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000338 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1463
+%%EOF

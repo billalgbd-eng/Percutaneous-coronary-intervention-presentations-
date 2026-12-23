@@ -37,6 +37,7 @@ LIBS = {
     "UTIF.js": "UTIF.js",
     "openjpegwasm_decode.js": "openjpegwasm_decode.js",   # DICOM JPEG 2000
     "charlswasm_decode.js": "charlswasm_decode.js",       # DICOM JPEG-LS
+    "pdf.min.js": "pdf.min.js",                           # reading PDF reports (pdf.js)
 }
 
 
@@ -76,6 +77,13 @@ def main() -> None:
     page, w = re.subn(r'<script type="application/octet-stream" id="(wasm-[a-z0-9]+)" data-src="https://[^"]+/([^"/]+)"></script>', wasm, page)
     if w != 2:
         sys.exit(f"expected 2 WebAssembly decoders, embedded {w}")
+    # Worker code kept as text and started from a blob: URL (the PDF reader's worker)
+    def worker(m: re.Match) -> str:
+        code = (VENDOR / m.group(2)).read_text(encoding="utf-8").replace("</script", "<\\/script")
+        return f'<script type="text/plain" id="{m.group(1)}">{code}</script>'
+    page, wk = re.subn(r'<script type="text/plain" id="(lib-[a-z0-9]+)" data-src="https://[^"]+/([^"/]+)"></script>', worker, page)
+    if wk != 1:
+        sys.exit(f"expected 1 worker library, inlined {wk}")
     if n != len(LIBS):
         sys.exit(f"expected {len(LIBS)} external scripts, inlined {n}")
     if re.search(r'(src|href)="https?://', page) or "cdn.jsdelivr" in page or "cdnjs.cloudflare" in page:

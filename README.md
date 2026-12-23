@@ -50,6 +50,57 @@ their sentences. Lines such as `Patient name:`, `DOB:` and `Hospital number:`, a
 that looks like a name, date or long number, never reach a slide. The `.pptx` is saved into the
 study folder. Tick **Let me check the picked runs** to review the run grid before it builds.
 
+### Clinical meeting: the whole week in one go
+
+For the weekly meeting (13–40 cases). The app pairs each study with its report, picks the key runs,
+and builds one PowerPoint per case plus an agenda deck. The fellow can then run the meeting from
+PowerPoint without a radiographer driving Synapse.
+
+1. **Meeting** tab. Type your surname as it appears in the reports' operator line (once; it is remembered).
+2. **Choose the studies folder**: the folder on the external drive that holds the week's DICOM exports
+   (one folder per study, or all mixed: studies are grouped by their DICOM study ID).
+3. **Choose the reports folder**: PDF (with text, not scans), Word, .rtf or .txt.
+4. Check the case list. Each study shows its date, accession number, run count and how its report
+   was found:
+   * accession number in the report or its file name
+   * hospital number in the report
+   * patient name in the report or its file name
+   * procedure date and time (marked *check*)
+   * Fix a wrong or missing pair with the drop-down.
+   * Untick a case to leave it out.
+5. **Your cases** (your surname on the operator line) are ticked under *Yours*. Press **Pick runs**,
+   click runs to keep or drop, then **Back to meeting**. Your picks also teach the automatic picker.
+6. **Build all decks**. Decks go into `Meeting <date>` inside the studies folder:
+   * `00_Agenda.pptx`: click a case to open it; PowerPoint comes back to the agenda when it ends.
+     Keep the folder together, because the links are relative.
+   * `01_Acc-…pptx` and on, each with:
+     * the case summary from the report
+     * the baseline views
+     * one run per procedure step the report describes (wiring, lesion preparation, stenting…), with
+       that step's sentences
+     * IVUS
+     * the final views
+     * the same projection before and after, side by side
+     * the report's conclusion
+
+   A second press skips decks already made. After you change picks or a report, only that case is rebuilt.
+
+What the app reads and what it shows:
+
+* **Shown:** slides show the accession number, with the footer *Clinical meeting · not for diagnosis*.
+* **Read in memory only:** the patient name and hospital number in the DICOM headers, used to find
+  the report. They are never shown, saved or put in a deck.
+* **Removed from the slides:**
+  * any report line that contains the patient's name or number
+  * name, date of birth, number, address and operator lines
+* **Philips:** the run type (cine or fluoro store) and the field of view are read.
+  * Fluoro stores are not auto-picked as baseline or final views.
+  * Both feed the learned picker.
+* **Not for diagnosis:** the cines are compressed video for discussion. Open the original in Synapse
+  when a detail matters.
+* **Save run profiles** writes run timings, views and picks only (no images, names, numbers,
+  dates or accession numbers). It is for tuning the picks; check the file before sharing it.
+
 ### Testing and learning the run picks
 
 The built-in rule doesn't look at the images. It reads acquisition order, projections and timing only.
@@ -71,6 +122,7 @@ What the model learns from, per run:
 * the time gap before and after the run
 * contrast filling (frame 0 compared with the middle frame)
 * still image or screen capture
+* fluoro store or cine, and the field of view (magnification), where the X-ray system records them
 
 Only these numbers are stored. No images, captions, angles, dates or names. **Forget my picks** clears them.
 

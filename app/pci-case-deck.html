@@ -30,6 +30,7 @@ nav b{font-weight:500;color:var(--mute);margin-left:6px;font-size:12px}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.sm{padding:3px 8px;min-height:28px;font-size:13px}
 main{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:0;min-height:calc(100% - 58px)}
+body.meet main{grid-template-columns:minmax(0,1100px)}body.meet #deck{display:none}
 #panel{border-right:1px solid var(--line);padding:20px max(2.5vw,16px,env(safe-area-inset-left,0px)) 40px}
 #deck{padding:20px max(2.5vw,16px,env(safe-area-inset-right,0px)) 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-content:start}
 .deckhead{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;color:var(--mute);font-size:13px}
@@ -126,13 +127,14 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
 .offline{font-size:12px;font-weight:600;color:var(--ok);border:1px solid currentColor;border-radius:999px;padding:2px 10px}
 @media(max-width:900px){main{grid-template-columns:1fr}#panel{border-right:0;order:2}#deck{order:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;border-bottom:1px solid var(--line)}#deck .slide{flex:0 0 min(78vw,360px);scroll-snap-align:start}.deckhead{display:none}#deck .empty{flex:0 0 100%}}
 @media(max-width:520px){#go{display:none}.clip{grid-template-columns:96px minmax(0,1fr)}.clip canvas{width:96px}.row2{grid-template-columns:1fr}header h1{flex-basis:100%}}
+#m-cases table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}#m-cases th,#m-cases td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}#m-cases select{font-size:12.5px;max-width:230px}#m-cases .ok{color:var(--ok)}#m-cases .warn{color:#b26a00}#m-cases .bad{color:var(--red)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
 <header>
   <h1><i></i>PCI case deck</h1>
   <nav id="tabs" aria-label="Steps">
-    <button data-step="case">Case</button><button data-step="clips">Clips<b id="nclips"></b></button><button data-step="ivus">IVUS</button><button data-step="story">Story</button><button data-step="export">Export</button>
+    <button data-step="case">Case</button><button data-step="clips">Clips<b id="nclips"></b></button><button data-step="ivus">IVUS</button><button data-step="story">Story</button><button data-step="export">Export</button><button data-step="meeting" id="meetingtab" hidden>Meeting</button>
   </nav>
   <span class="offline" id="offline" hidden>Offline · nothing leaves this computer</span>
   <span class="grow"></span>
@@ -189,6 +191,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
       <div class="status" id="filestatus"></div>
       <input type="file" id="folder" webkitdirectory multiple hidden>
       <input type="file" id="file" multiple accept=".avi,.mp4,.mov,.m4v,.webm,.jpg,.jpeg,.png,.tif,.tiff,video/*,image/*" hidden>
+      <p class="status" id="m-back" hidden><span></span> <button class="btn sm primary" id="m-backbtn">Back to meeting</button></p>
       <div id="picker" hidden>
         <h3 style="margin:18px 0 4px">Pick runs <span class="note" id="pickcount"></span></h3>
         <p class="note" style="margin:0 0 8px">Every run in time order. Click a run to keep or skip it; hover (or tap ▶) to play. Only kept runs are converted and become slides. Very short runs (test shots) start skipped. <button class="btn sm" id="keepall">Keep all</button> <button class="btn sm" id="skipall">Skip all</button></p>
@@ -240,6 +243,23 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
       <details id="slidetext"><summary>Edit slide text</summary><div id="storyed"></div></details>
     </div>
 
+    <div data-pane="meeting" hidden>
+      <h2>Clinical meeting</h2>
+      <p class="lede">Every case of the week in one go. Choose the folder of DICOM studies and the folder of reports. Each study is linked to its report, the key runs are picked, and each case gets its own PowerPoint, plus an agenda deck that opens each case with one click. Your own cases are marked for you to pick the runs; colleagues' cases are built automatically.</p>
+      <div class="row2">
+        <div><label for="m-me">Your surname as it appears in the reports' operator line</label><input type="text" id="m-me" placeholder="e.g. Smith" autocomplete="off"></div>
+        <div><label for="m-date">Meeting date</label><input type="date" id="m-date"></div>
+      </div>
+      <p style="margin:14px 0 6px"><button class="btn primary" id="m-studies">1 · Choose the studies folder</button> <span class="note" id="m-studies-st"></span></p>
+      <p style="margin:6px 0"><button class="btn" id="m-reports">2 · Choose the reports folder</button> <span class="note" id="m-reports-st"></span></p>
+      <input type="file" id="m-studies-in" webkitdirectory multiple hidden><input type="file" id="m-reports-in" webkitdirectory multiple hidden>
+      <div class="status" id="m-status"></div>
+      <div id="m-cases"></div>
+      <p style="margin:14px 0 6px"><button class="btn primary" id="m-build" disabled>3 · Build all decks</button> <button class="btn sm" id="m-profile" disabled>Save run profiles (for tuning the picks)</button></p>
+      <p class="note">Decks go into a new "Meeting &lt;date&gt;" folder inside the studies folder. Slides show the accession number only: no name, date of birth or hospital number. The cines are compressed video for discussion, not diagnosis: open the original in Synapse when it matters.</p>
+      <ul class="log" id="m-log"></ul>
+    </div>
+
     <div data-pane="export" hidden>
       <h2>Export</h2>
       <p class="lede">Everything is built here in your browser. Cines are re-encoded to MP4 so they play in PowerPoint on Windows and Mac.</p>
@@ -262,6 +282,8 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
 <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-openjpeg@1.3.6/dist/openjpegwasm_decode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-charls@1.2.7/dist/charlswasm_decode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script type="text/plain" id="lib-pdfworker" data-src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"></script>
 <script type="module" data-vendor="jpeg-lossless.js">import {Decoder} from 'https://cdn.jsdelivr.net/npm/jpeg-lossless-decoder-js@2.1.2/release/lossless-min.js'; window.JpegLosslessDecoder = Decoder;</script>
 <script type="application/octet-stream" id="wasm-j2k" data-src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-openjpeg@1.3.6/dist/openjpegwasm_decode.wasm"></script>
 <script type="application/octet-stream" id="wasm-jls" data-src="https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-charls@1.2.7/dist/charlswasm_decode.wasm"></script>
@@ -284,6 +306,8 @@ const SAMPLE = {title:'Retrograde CTO PCI of the RCA', subtitle:'When antegrade 
   tags:'CTO, RCA, retrograde, reverse CART',
   points:'Dual injection is mandatory to define the distal cap and collaterals.\nSet a time/contrast threshold for antegrade attempts and switch early.\nIn reverse CART, size the antegrade balloon on IVUS, not the angiogram.'};
 
+const PRIV = new Map();      // study UID → patient number and name, held in memory to find the right report; never displayed, saved or put in a deck
+let MEET = null;           // set while the meeting batch builds a case: numbering, accession, footer, file name, folder
 let saveDir = null, built = null, qRoot = null, qBusy = false;
 let kase = {}, clips = [], story = null, step = 'case', seq = 0, assign = {}, unplaced = [], left = [], moved = false, ivmap = {ref: null, pts: {}}, placing = null, pending = null;
 let boxes = [];
@@ -406,7 +430,11 @@ const DCM_TAGS = {'00080008': 'ImageType', '00080016': 'SOPClass', '00080060': '
   '0008002A': 'AcqDT', '00080023': 'ContentDate', '00080033': 'ContentTime', '00082144': 'RecFps', '00180040': 'CineRate', '00181063': 'FrameTime',
   '00181510': 'Primary', '00181511': 'Secondary', '00200011': 'Series', '00200013': 'Instance', '00280002': 'Spp', '00280004': 'Photo', '00280006': 'Planar',
   '00280008': 'Frames', '00280010': 'Rows', '00280011': 'Cols', '00280100': 'BitsAlloc', '00280101': 'BitsStored', '00280103': 'PixRep', '00281050': 'WinC',
-  '00281051': 'WinW', '00280301': 'Burned'};
+  '00281051': 'WinW', '00280301': 'Burned',
+  // to group runs into studies and link each study to its report; the patient's name and number are compared with the report in memory, never shown or kept
+  '0020000D': 'StudyUID', '00080050': 'Accession', '00080020': 'StudyDate', '00080030': 'StudyTime', '00100010': 'PatName', '00100020': 'PatID',
+  // Philips (and most labs): fluoroscopy store vs cine acquisition, field of view (magnification)
+  '00181155': 'RadSet', '00181162': 'FieldMM', '00181164': 'PixSp'};
 const DCM_US = new Set(['00280002', '00280006', '00280010', '00280011', '00280100', '00280101', '00280103']);
 const DCM_LONG = new Set(['OB', 'OW', 'OF', 'SQ', 'UT', 'UN', 'UC', 'UR', 'OD', 'OL', 'OV', 'SV', 'UV']);
 const hex4 = n => n.toString(16).toUpperCase().padStart(4, '0');
@@ -460,8 +488,8 @@ const projection = v => { const a = num(v.Primary), b = num(v.Secondary); if (a 
   const r = x => Math.round(Math.abs(x || 0)), p = Math.abs(a || 0) < 3 ? 'AP' : `${a > 0 ? 'LAO' : 'RAO'} ${r(a)}`, q = Math.abs(b || 0) < 3 ? '' : ` ${b > 0 ? 'CRA' : 'CAU'} ${r(b)}`;
   return p === 'AP' && !q ? 'AP' : p + q; };
 async function dcmOpen(f) {
-  let size = Math.min(f.size, 4 << 20), buf = await f.slice(0, size).arrayBuffer(), d = dcmParse(buf);
-  if (d.more && size < f.size) { buf = await f.arrayBuffer(); d = dcmParse(buf); }
+  let d;      // read only as much of the file as the header needs: a whole study can be 2,000 runs on a USB drive
+  for (const size of [256 << 10, 4 << 20, Infinity]) { d = dcmParse(await f.slice(0, Math.min(f.size, size)).arrayBuffer()); if (!d.more || size >= f.size) break; }
   const v = d.v, sop = String(v.SOPClass || '');
   if (sop === '1.2.840.10008.1.3.10') return {skip: 'index'};
   if (!d.pixel) return {skip: 'object'};
@@ -481,19 +509,25 @@ async function dcmOpen(f) {
   } else if (d.pixel.bot.length === n && n > 1) {          // offset table: each frame is a byte range of fragments
     const b = d.pixel.bot; for (let i = 0; i < n; i++) dc.frames.push({at: d.pixel.frag0 + b[i], end: i + 1 < n ? d.pixel.frag0 + b[i + 1] : f.size});
   } else {                                                   // no offset table: read the fragment list once
-    const all = new Uint8Array(await f.slice(d.pixel.frag0).arrayBuffer()), fr = dcmItems(all, 0);
-    const abs = x => ({at: d.pixel.frag0 + x.off - 8, end: d.pixel.frag0 + x.off + x.len});
-    if (n === 1) dc.frames.push({at: abs(fr[0]).at, end: abs(fr[fr.length - 1]).end});
-    else if (fr.length === n) fr.forEach(x => dc.frames.push(abs(x)));
-    else { const start = x => (all[x.off] === 0xFF && (all[x.off + 1] === 0xD8 || all[x.off + 1] === 0x4F));
-      fr.forEach(x => { if (start(x) || !dc.frames.length) dc.frames.push(abs(x)); else dc.frames[dc.frames.length - 1].end = abs(x).end; }); }
+    const fr = []; for (let q = d.pixel.frag0; q + 8 <= f.size;) {       // walk the fragment headers only (10 bytes each), not the image data
+      const h = new DataView(await f.slice(q, q + 10).arrayBuffer()), n2 = h.getUint32(4, true);
+      if (h.getUint16(0, true) !== 0xFFFE || h.getUint16(2, true) !== 0xE000) break;
+      fr.push({at: q, end: q + 8 + n2, b0: h.byteLength > 8 ? h.getUint8(8) : 0, b1: h.byteLength > 9 ? h.getUint8(9) : 0}); q += 8 + n2; }
+    if (!fr.length) throw new Error('no image data in this DICOM file');
+    if (n === 1) dc.frames.push({at: fr[0].at, end: fr[fr.length - 1].end});
+    else if (fr.length === n) fr.forEach(x => dc.frames.push({at: x.at, end: x.end}));
+    else { const start = x => x.b0 === 0xFF && (x.b1 === 0xD8 || x.b1 === 0x4F);
+      fr.forEach(x => { if (start(x) || !dc.frames.length) dc.frames.push({at: x.at, end: x.end}); else dc.frames[dc.frames.length - 1].end = x.end; }); }
     if (dc.frames.length !== n) throw new Error(`expected ${n} frames, found ${dc.frames.length}`);
   }
   const fps = num(v.RecFps) || num(v.CineRate) || (num(v.FrameTime) ? 1000 / num(v.FrameTime) : 0);
   const mod = String(v.Modality || '').toUpperCase(), ivus = /IVUS|IVOCT|^OCT$/.test(mod) || /^1\.2\.840\.10008\.5\.1\.4\.1\.1\.(3\.|6\.|14\.)/.test(sop);
   const capture = /^1\.2\.840\.10008\.5\.1\.4\.1\.1\.7/.test(sop), burned = capture || /YES/i.test(v.Burned || '');
   const desc = String(v.SeriesDesc || ''), safeDesc = desc && !nameRisk(desc) && desc.length < 40 ? desc : '';
-  return {dc, fps: fps ? Math.max(1, Math.min(60, Math.round(fps))) : 15, fpsKnown: !!fps, time: dcmTime(v), series: num(v.Series), instance: num(v.Instance),
+  const study = {uid: String(v.StudyUID || ''), acc: String(v.Accession || '').replace(/[^\w.-]/g, '').slice(0, 24),
+    when: dcmTime({AcqDate: v.StudyDate, AcqTime: v.StudyTime}) ?? dcmTime(v), pid: String(v.PatID || ''), pname: String(v.PatName || '')};   // pid/pname: matching only
+  const fluoro = /^SC/i.test(String(v.RadSet || '')) || /FLUORO|\bSCOPY\b/i.test(String(v.ImageType || '')), field = num(v.FieldMM) || null;
+  return {dc, study, fluoro, field, fps: fps ? Math.max(1, Math.min(60, Math.round(fps))) : 15, fpsKnown: !!fps, time: dcmTime(v), series: num(v.Series), instance: num(v.Instance),
     caption: ivus ? (safeDesc || 'IVUS') : capture ? 'Screen capture' : projection(v) || safeDesc, phase: ivus ? 'IVUS' : '', burned, kind: n > 1 ? 'video' : 'image'};
 }
 async function dcmBytes(dc, i) {
@@ -655,7 +689,7 @@ async function addFiles(list) {
   const tally = {n: 0, tagged: 0, risky: 0, other: 0, report: '', dicom: 0, objects: 0, skipped: 0, burned: 0, nofps: 0};
   list = list.filter(f => !/^\./.test(f.name));                     // .DS_Store and other hidden files
   list = list.filter(f => !/^~\$/.test(f.name));                  // Word's lock files
-  const txt = list.filter(f => /\.(txt|docx|rtf)$/i.test(f.name) && !/^(?:readme|read me|license|licence|copying|autorun|index|notice)\b/i.test(f.name))   // not a CD's own read-me
+  const txt = list.filter(f => /\.(txt|docx|rtf|pdf)$/i.test(f.name) && !/^(?:readme|read me|license|licence|copying|autorun|index|notice)\b/i.test(f.name))   // not a CD's own read-me
     .sort((a, b) => b.lastModified - a.lastModified);
   if (txt.length) {                                               // the report can travel in the folder; the newest one wins
     const text = await reportText(txt[0]);
@@ -686,7 +720,10 @@ async function addFiles(list) {
         const m = await dcmOpen(f);
         if (m.skip) { if (m.skip === 'object') tally.objects++; continue; }
         Object.assign(c, {src: 'dicom', dcm: m.dc, kind: m.kind, w: m.dc.cols, h: m.dc.rows, fps: m.fps, n: m.dc.n, phase: m.phase, caption: m.caption, burned: m.burned,
-          mtime: m.time ?? c.mtime, series: m.series, isIvus: m.phase === 'IVUS', label: `DICOM · ${DCM_NAME[m.dc.codec]}${m.kind === 'video' ? (m.fpsKnown ? '' : ' · frame rate assumed') : ' · still'}${m.burned ? ' · may show patient details' : ''}`});
+          mtime: m.time ?? c.mtime, series: m.series, isIvus: m.phase === 'IVUS', fluoro: m.fluoro, field: m.field,
+          study: {uid: m.study.uid, acc: m.study.acc, when: m.study.when}, label: `DICOM · ${DCM_NAME[m.dc.codec]}${m.kind === 'video' ? (m.fpsKnown ? '' : ' · frame rate assumed') : ' · still'}${m.burned ? ' · may show patient details' : ''}`});
+        c.fkey = f.webkitRelativePath || `${f.name}:${f.size}`;
+        if (m.study.uid) PRIV.set(m.study.uid, {pid: m.study.pid, pname: m.study.pname});   // for matching a report only
         const rel = (f.webkitRelativePath || f.name).split('/'); if (rel.length > 1) c.name = rel.slice(-2).join(' / ');   // "SE000003 / IM000001"
         c.when = m.time ? new Date(m.time).toISOString().slice(11, 16) : '';
         if (m.kind === 'video' && m.dc.n < 8) { c.skip = true; tally.skipped++; }        // a test shot, not a run
@@ -721,12 +758,33 @@ async function addFiles(list) {
   if (tally.nofps) msg.push(`frame rate missing in ${tally.nofps} run${tally.nofps > 1 ? 's' : ''}: 15 fps assumed`);
   if (tally.objects) msg.push(`${tally.objects} non-image DICOM object${tally.objects > 1 ? 's' : ''} (ECG, reports, dose) ignored`);
   if (tally.other) msg.push(`${tally.other} other file${tally.other > 1 ? 's' : ''} ignored`);
-  if (tally.report === 'loaded') msg.push(`report loaded from ${txt[0].name.split('.').pop().toLowerCase() === 'txt' ? 'the .txt' : 'the Word'} file`);
+  if (tally.report === 'loaded') msg.push(`report loaded from the ${({txt: '.txt', pdf: 'PDF', rtf: '.rtf'})[txt[0].name.split('.').pop().toLowerCase()] || 'Word'} file`);
   if (tally.report === 'kept') msg.push('a report file was found but the report box already has text, so your text was kept');
   $('#filestatus').className = 'status' + (tally.risky || tally.burned ? ' bad' : ''); $('#filestatus').textContent = msg.join(' · ') + '.';
 }
-async function reportText(f) {     // .txt (UTF-8 or Windows ANSI), Word .docx, or .rtf → plain text
+async function pdfText(raw) {       // text of a PDF report, line by line (pdf.js, inside this page; no network)
+  const L = window.pdfjsLib; if (!L) throw new Error('the PDF reader did not load');
+  if (!L.GlobalWorkerOptions.workerSrc) { const t = document.getElementById('lib-pdfworker')?.textContent || '';
+    L.GlobalWorkerOptions.workerSrc = t.length > 1000 ? URL.createObjectURL(new Blob([t], {type: 'text/javascript'})) : document.getElementById('lib-pdfworker').dataset.src; }   // offline: inlined; online: the CDN copy
+  const doc = await L.getDocument({data: new Uint8Array(raw), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false}).promise, out = [];
+  try {
+    for (let i = 1; i <= doc.numPages; i++) {
+      const tc = await (await doc.getPage(i)).getTextContent(); let y0 = null, xEnd = 0, line = '';
+      for (const it of tc.items) { if (!('str' in it)) continue;
+        const [a, b, , , x, y] = it.transform, fs = Math.hypot(a, b) || 10;
+        if (y0 !== null && Math.abs(y - y0) > fs * .4) { out.push(line); line = ''; xEnd = 0; }
+        else if (line && x - xEnd > fs * .18 && !/\s$/.test(line) && !/^\s/.test(it.str)) line += ' ';
+        line += it.str; y0 = y; xEnd = x + (it.width || 0);
+        if (it.hasEOL) { out.push(line); line = ''; y0 = null; } }
+      if (line) out.push(line); }
+  } finally { doc.destroy(); }
+  const text = out.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  if (text.replace(/\s/g, '').length < 40) throw new Error('this PDF has no text in it (a scan?): save the report as text, Word or a text PDF');
+  return text;
+}
+async function reportText(f) {     // .txt (UTF-8 or Windows ANSI), Word .docx, .rtf or .pdf → plain text
   const ext = f.name.split('.').pop().toLowerCase(), raw = await f.arrayBuffer();
+  if (ext === 'pdf') return pdfText(raw);
   const ent = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&');
   if (ext === 'docx') { const z = await JSZip.loadAsync(raw), x = await z.file('word/document.xml')?.async('string'); if (!x) throw new Error('not a Word document');
     return ent(x.replace(/<w:tab\/>/g, ' ').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim(); }
@@ -901,16 +959,19 @@ const splitSentences = s => s.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(x => x.tri
 const clauses = s => { const parts = s.split(/;\s+|,\s+(?=(?:followed by|and then|after which|then)\b)/i).map(x => x.trim());
   if (parts.length < 2 || parts.some(x => x.split(/\s+/).length < 4)) return [s];
   return parts.map(x => (x.charAt(0).toUpperCase() + x.slice(1)).replace(/([^.!?])$/, '$1.')); };
+const IDLINE = /^(?:patient(?:'s)?(?: full)? name|patient|name|surname|forenames?|dob|d\.o\.b\.?|date of birth|born|nhs(?: no\.?| number)?|chi(?: number)?|mrn|urn|hospital (?:no\.?|number|id)|hosp(?:ital)? id|pas(?: no\.?| number)?|address|post ?code|tel(?:ephone)?|phone|gp|referr(?:er|ing|ed by)(?: doctor| clinician| consultant)?|consultant|operators?|primary operator|assistant|ward|bed|age|sex|gender|accession(?: no\.?| number)?|(?:procedure |study )?date(?: of procedure)?)\b[^:#\n]{0,20}[:#]/i;   // report lines that carry identity: name, DOB, numbers, address, staff
 function parseReport(text) {     // lines → sentences, with the section heading each came from
   const items = [], skipped = []; let head = null, skip = false, grpSeq = 0;
   const SKIPHEAD = /conclusion|summary|recommendation|plan|medication|discharge|impression|follow[- ]?up/i;
   const headPhase = l => /baseline|diagnostic|angiograph/i.test(l) ? 'pre' : /ivus|imaging/i.test(l) ? 'ivus' : /final|result/i.test(l) ? 'final' : null;
   for (let line of String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
     const digits = count(/[\d-]/g, line) / line.length;
-    if (/^(?:patient(?:'s)?(?: full)? name|patient|name|surname|forenames?|dob|d\.o\.b\.?|date of birth|born|nhs(?: no\.?| number)?|chi(?: number)?|mrn|urn|hospital (?:no\.?|number|id)|hosp(?:ital)? id|pas(?: no\.?| number)?|address|post ?code|tel(?:ephone)?|phone|gp|referr(?:er|ing|ed by)(?: doctor| clinician| consultant)?|consultant|operators?|primary operator|assistant|ward|bed|age|sex|gender)\b[^:#\n]{0,20}[:#]/i.test(line)) continue;   // identifier lines never reach a slide
+    if (IDLINE.test(line)) continue;   // identifier lines never reach a slide
     if (/---|^page \d+|catheteri[sz]ation report/i.test(line) || (digits > .35 && !/[a-z]{4}/.test(line))) continue;      // table rows, page furniture, report header
     const heading = line.length < 70 && !/[.;]$/.test(line) && (/:$/.test(line) || (/^[A-Z][A-Z\s&/]+$/.test(line) && /[A-Z]{5,}/.test(line)) || (/\b(findings|procedure|conclusions?|recommendations?|summary|indications?|history|impression|plan|medications?|complications?)\b/i.test(line) && line.split(' ').length <= 6));
     if (heading) { head = headPhase(line); skip = SKIPHEAD.test(line); continue; }
+    const inl = line.match(/^([A-Za-z][A-Za-z ]{2,30}):\s*(.+)$/);     // "Conclusion: …", "Indication: …" on one line
+    if (inl && (SKIPHEAD.test(inl[1]) || /^(?:indications?|history|clinical (?:details|history|summary)|reason for \w+|presentation)$/i.test(inl[1].trim()))) { skipped.push(...splitSentences(inl[2]).map(t => ({text: t, head: null}))); continue; }
     let forced = head; const m = line.match(/^(baseline|diagnostic|wiring|crossing|lesion prep(?:aration)?|vessel prep(?:aration)?|stenting|stent|ivus|oct|imaging|final|result)\s*[:\-–]\s*(.+)$/i);
     if (m) { forced = Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(m[1])) || head; line = m[2]; }
     for (const whole of splitSentences(line)) {
@@ -974,10 +1035,12 @@ const lum = img => { const cv = document.createElement('canvas'); cv.width = cv.
 const caseRuns = () => clips.filter(c => !c.err && c.src === 'dicom' && !(c.kind === 'video' && c.n < 8)).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
 function runFeatures(all) {
   const n = all.length, keys = all.map(projKey), cnt = {}, L = x => Math.log1p(Math.max(0, x)); keys.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+  const maxField = Math.max(0, ...all.map(c => c.field || 0));
   const gap = (c, j) => all[j] ? Math.min(3, L(Math.abs((all[j].mtime || 0) - (c.mtime || 0)) / 60000)) : 3;
   return all.map((c, i) => [1, i / Math.max(1, n - 1), +(c.role === 'pre'), +(c.role === 'mid'), +(c.role === 'final'), +(c.role === 'ivus'),
     +(keys[i] !== keys[i - 1]), +(keys[i] !== keys[i + 1]), L(cnt[keys[i]] - 1) / 2, +(keys.indexOf(keys[i]) === i), +(keys.lastIndexOf(keys[i]) === i),
-    L(c.n) / 5, c.kind === 'video' ? L(c.n / (c.fps || 15)) / 2 : 0, gap(c, i - 1), gap(c, i + 1), c.contrast || 0, +(c.kind === 'image'), +!!c.burned]
+    L(c.n) / 5, c.kind === 'video' ? L(c.n / (c.fps || 15)) / 2 : 0, gap(c, i - 1), gap(c, i + 1), c.contrast || 0, +(c.kind === 'image'), +!!c.burned,
+    +!!c.fluoro, c.field && maxField ? 1 - c.field / maxField : 0]
     .map(v => Math.round(v * 1000) / 1000));
 }
 function fitLR(X, y) {           // logistic regression, class-balanced, lightly regularised
@@ -998,7 +1061,8 @@ const agree = (pick, kept) => { const both = pick.filter((p, i) => p && kept[i])
   return {caught: nk ? both / nk : 1, used: np ? both / np : 1}; };
 let learner = null;
 function evalLearner() {           // held-out test on your own reviewed cases
-  const log = (store.get('picklog') || []).filter(e => e.runs && e.runs[0] && e.runs[0].f.length === 18);
+  const log = (store.get('picklog') || []).filter(e => e.runs && e.runs[0] && e.runs[0].f.length >= 18)
+    .map(e => ({...e, runs: e.runs.map(r => ({...r, f: r.f.length < 20 ? [...r.f, 0, 0] : r.f}))}));   // older entries: no fluoro/field yet
   if (!log.length) return (learner = {n: 0});
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const rule = log.map(e => agree(e.runs.map(r => r.rule), e.runs.map(r => r.kept)));
@@ -1028,20 +1092,21 @@ function renderLearn() {
 function autoPick(cap = 12) {
   const all = clips.filter(c => !c.err && c.src === 'dicom' && !(c.kind === 'video' && c.n < 8)).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
   if (!all.length) return 0;
-  const ivus = all.filter(c => c.isIvus), ang = all.filter(c => !c.isIvus && c.kind === 'video' && !c.burned), seen = new Set();
+  const ivus = all.filter(c => c.isIvus), ang = all.filter(c => !c.isIvus && c.kind === 'video' && !c.burned && !c.fluoro), seen = new Set();
   let b = 0; while (b < ang.length && !seen.has(projKey(ang[b]))) seen.add(projKey(ang[b++]));
   seen.clear(); let f = ang.length; while (f > b && !seen.has(projKey(ang[f - 1]))) seen.add(projKey(ang[--f]));
   if (f - b < 1 && ang.length > 2) { b = Math.min(b, Math.ceil(ang.length / 3)); f = Math.max(b, ang.length - Math.ceil(ang.length / 3)); }
   const even = (arr, k) => arr.length <= k ? arr : Array.from({length: k}, (_, i) => arr[Math.round(i * (arr.length - 1) / Math.max(1, k - 1))]);
-  const pre = even(ang.slice(0, b), 4), fin = even(ang.slice(f), 3), mid = ang.slice(b, f).filter((c, i, a) => i === a.length - 1 || projKey(a[i + 1]) !== projKey(c));
-  const keepMid = even(mid, Math.max(2, cap - pre.length - fin.length - Math.min(ivus.length, 2))), keepIv = even(ivus, 2);
+  const want = MEET && MEET.midWant, pre = even(ang.slice(0, b), MEET ? 6 : 4), fin = even(ang.slice(f), MEET ? 4 : 3), mid = ang.slice(b, f).filter((c, i, a) => i === a.length - 1 || projKey(a[i + 1]) !== projKey(c));
+  if (want && mid.length < want) { const extra = ang.slice(b, f).filter(c => !mid.includes(c)); mid.push(...even(extra, want - mid.length)); mid.sort((x, y) => (x.mtime || 0) - (y.mtime || 0)); }   // one working view, several steps: show each step
+  const keepMid = even(mid, want || Math.max(2, cap - pre.length - fin.length - Math.min(ivus.length, 2))), keepIv = even(ivus, 2);
   const keep = new Set([...pre, ...keepMid, ...fin, ...keepIv]);
   all.forEach(c => { const i = ang.indexOf(c); c.role = c.isIvus ? 'ivus' : i < 0 ? 'mid' : i < b ? 'pre' : i >= f ? 'final' : 'mid';
     if (!c.userPhase) c.phase = {pre: 'Baseline', final: 'Final', ivus: 'IVUS', mid: ''}[c.role]; });
   all.forEach(c => c.rulePick = keep.has(c)); caseId = 'k' + Date.now();
   const L = learner || evalLearner();
   if (L.use) { const s = learnedPick(runFeatures(all), L.log); all.forEach((c, i) => { c.auto = s.has(i); c.skip = !c.auto; }); return s.size; }
-  all.forEach(c => { c.auto = keep.has(c) || (all.length <= cap && !c.burned); if (all.length > cap || c.burned) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
+  all.forEach(c => { c.auto = keep.has(c) || (all.length <= cap && !c.burned && !want); if (all.length > cap || c.burned || want) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
   return keep.size;
 }
 function roleMatch(items, cs) {      // report sentence → baseline / procedure / IVUS / final group → its runs, in order
@@ -1644,7 +1709,7 @@ async function build() {
   log.innerHTML = ''; st.className = 'status'; st.textContent = ''; btn.disabled = $('#go').disabled = true;
   try {
     if (typeof PptxGenJS === 'undefined' || typeof JSZip === 'undefined' || typeof Mp4Muxer === 'undefined') throw new Error('the PowerPoint libraries did not load; reload the page');
-    const s = current(), cs = usable(), footer = $('#o-footer').value;
+    const s = current(), cs = usable(), footer = MEET ? MEET.footer : $('#o-footer').value, enc = {};
     if (!cs.length) throw new Error('add at least one clip first');
     const pres = new PptxGenJS(); pres.layout = 'LAYOUT_WIDE'; pres.title = s.deck_title; pres.subject = kase.tags || ''; if (kase.presenter) pres.author = kase.presenter;
     const BG = '0B0F14', FG = 'F2F4F7', MUTE = '9AA4B2', RED = 'E03C31', SW = 13.333, SH = 7.5, M = .45;
@@ -1680,7 +1745,7 @@ async function build() {
     const t0 = base('', ''); t0.addShape(pres.ShapeType.rect, {x: M, y: 2.6, w: 1.2, h: .08, fill: {color: RED}, line: {color: RED}});
     t0.addText(s.deck_title, {x: M, y: 2.8, w: SW - 2 * M, h: 1.5, fontSize: 44, bold: true, color: FG, valign: 'top'});
     if (s.subtitle) t0.addText(s.subtitle, {x: M, y: 4.3, w: SW - 2 * M, h: .8, fontSize: 22, color: MUTE});
-    const meta = [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'});
+    const meta = MEET ? `Case ${MEET.n} of ${MEET.total}${MEET.acc ? ' · Accession ' + MEET.acc : ''}` : [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'});
     if (s.summary.length) bullets(base('The case', 'Presentation'), s.summary, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
     for (const {c, map} of sequence()) {
       if (map) { await mapSlide(); continue; }
@@ -1688,13 +1753,26 @@ async function build() {
       const slide = base(sl.title, c.phase), top = 1.25, bot = SH - .6, bw = sl.bullets.length ? SW * .62 : SW - 2 * M;
       const [w, h] = fit(c.w / c.h, bw, bot - top), y = top + (bot - top - h) / 2;
       if (c.kind === 'video') {
-        const v = await encode(c, p => { li.textContent = `${c.name}: encoding ${Math.round(p * 100)}%`; });
+        const v = enc[c.id] = await encode(c, p => { li.textContent = `${c.name}: encoding ${Math.round(p * 100)}%`; });
         slide.addMedia({type: 'video', data: 'data:video/mp4;base64,' + b64(v.bytes), cover: await still(c, c.poster), extn: 'mp4', x: M, y, w, h});
         durs[n] = Math.max(1, Math.round(v.secs * 1000));
       } else slide.addImage({data: await still(c, 0), x: M, y, w, h});
       if (sl.notes) slide.addNotes(sl.notes);
       bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top);
       li.textContent = `${c.name}: done`; li.className = 'done';
+    }
+    if (MEET) {        // before and after in the same projection, side by side; then the report's conclusion
+      const pre = cs.filter(c => c.role === 'pre' && c.kind === 'video'), fin = cs.filter(c => c.role === 'final' && c.kind === 'video');
+      const work = Object.entries(cs.filter(c => c.role === 'mid').reduce((a, c) => (a[projKey(c)] = (a[projKey(c)] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+      const pairs = fin.map(f => [pre.find(p => projKey(p) === projKey(f)), f]).filter(([p]) => p).sort((a, b) => (work.indexOf(projKey(a[1])) + 1 || 99) - (work.indexOf(projKey(b[1])) + 1 || 99));
+      if (pairs.length) { const [b4, af] = pairs[0], sl = base('Before and after', 'Result'), top = 1.3, bot = SH - 1.05, cw = (SW - 2 * M - .4) / 2;
+        for (const [k, c] of [b4, af].entries()) { const li = say(`Before/after: ${k ? 'after' : 'before'}…`), v = enc[c.id] || (enc[c.id] = await encode(c, () => {}));
+          const [w, h] = fit(c.w / c.h, cw, bot - top), x = M + k * (cw + .4) + (cw - w) / 2, y = top + (bot - top - h) / 2;
+          sl.addMedia({type: 'video', data: 'data:video/mp4;base64,' + b64(v.bytes), cover: await still(c, c.poster), extn: 'mp4', x, y, w, h});
+          sl.addText(`${k ? 'After' : 'Before'} · ${c.caption || ''}`, {x: M + k * (cw + .4), y: bot + .05, w: cw, h: .4, fontSize: 14, color: FG, align: 'center'});
+          li.textContent = `Before/after: ${k ? 'after' : 'before'} done`; li.className = 'done'; }
+        durs[n] = Math.max(1, Math.round(Math.max(enc[b4.id].secs, enc[af.id].secs) * 1000)); }
+      if (MEET.conclusion.length) bullets(base('Conclusion', 'Outcome'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
     }
     if (s.points.length) { const sl = base('Learning points', 'Take-home'), runs = [];
       s.points.forEach((p, k) => { runs.push({text: `${k + 1}.  ${p.point}`, options: {bold: true, fontSize: 21, color: FG, breakLine: true, paraSpaceBefore: 8}}); if (p.explanation) runs.push({text: p.explanation, options: {fontSize: 15, color: MUTE, indentLevel: 1, breakLine: true}}); });
@@ -1707,9 +1785,9 @@ async function build() {
     let out = await pres.write({outputType: 'arraybuffer'});
     out = await finish(out, durs, $('#o-loop').checked);
     li.textContent = 'PowerPoint assembled'; li.className = 'done';
-    const fname = `${(kase.date || today())}_${(s.deck_title || 'PCI case').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60)}.pptx`;
+    const fname = MEET ? MEET.fname : `${(kase.date || today())}_${(s.deck_title || 'PCI case').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60)}.pptx`;
     try { const where = await saveFile(fname, out, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-      st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB) ${where === 'folder' ? 'into the study folder' : 'to your downloads folder'}.`; built = {name: fname, where, mb: out.byteLength / 1048576}; logPicks(); }
+      st.textContent = `Saved ${fname} (${(out.byteLength / 1048576).toFixed(1)} MB) ${where === 'folder' ? (MEET ? 'into the meeting folder' : 'into the study folder') : 'to your downloads folder'}.`; built = {name: fname, where, mb: out.byteLength / 1048576, slides: n}; if (!MEET) logPicks(); }
     catch (e) { st.className = 'status bad'; st.textContent = e.code === 'declined' ? 'Download cancelled. Press Build again to retry.' : `Couldn't save the file: ${e.message || e.code}`; }
   } catch (e) { st.className = 'status bad'; st.textContent = `Couldn't build: ${e.message || e}`; }
   btn.disabled = $('#go').disabled = false;
@@ -1757,7 +1835,7 @@ function applyPending() {       // restore saved order, tags and storyboard onto
 
 /* ---------- case form, steps, boot ---------- */
 function show(s) {
-  step = s; document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== s);
+  step = s; document.body.classList.toggle('meet', s === 'meeting'); document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== s);
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.step === s));
   if (s === 'ivus') { placing = null; renderIvus(); }
   if (s === 'story') { if (usable().some(c => !assign[c.id])) match(); renderBoard(); renderStory(); } if (s === 'clips') { drawRedact(); pickSeen = true; }
@@ -1842,7 +1920,226 @@ $('#q-setroot').onclick = async () => {
 };
 $('#q-report').addEventListener('input', e => { kase.report = e.target.value; $('#f-report').value = kase.report; store.set('case', kase); moved = false; automatch(); renderDeck(); });
 const showRoot = () => { $('#q-root').textContent = qRoot ? qRoot.name : 'not set'; $('#q-newest').disabled = !qRoot; $('#q-setroot').textContent = qRoot ? 'Change' : 'Set exports folder'; };
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }});   // automated tests only
+/* ---------- clinical meeting: a week of studies + a folder of reports → one deck per case and an agenda ---------- */
+// Patient name and hospital number are read from the DICOM headers and compared with the reports here, in memory, to pair each
+// study with its report. They are never displayed, never saved, and any report line that contains them is left out of the slides.
+const MT = {studies: [], reports: [], cases: [], dir: null, busy: false, profile: []};
+const mSay = (t, bad) => { const el = $('#m-status'); el.className = 'status' + (bad ? ' bad' : ''); el.textContent = t; };
+const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const word = (t, s) => new RegExp(`(^|[^A-Za-z0-9])${reEsc(t)}(?=[^A-Za-z0-9]|$)`, 'i').test(s);
+const digitsJoined = s => String(s).replace(/(\d)[\s-](?=\d)/g, '$1');
+const nameToks = n => String(n || '').split(/[\^\s,]+/).map(x => x.trim()).filter(x => x.length >= 3 && /^[A-Za-z'-]+$/.test(x));
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+function repDates(text) {          // procedure dates and times written in a report → [{day (UTC ms at midnight), min (minutes past midnight or null)}]
+  const out = [], add = (y, m, d, rest) => { y = +y < 100 ? 2000 + +y : +y; if (m < 1 || m > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return;
+    const t = String(rest || '').match(/^\D{0,12}?(\d{1,2})[:.](\d{2})\b/); out.push({day: Date.UTC(y, m - 1, d), min: t && +t[1] < 24 ? +t[1] * 60 + +t[2] : null}); };
+  for (const line of String(text).split(/\r?\n/)) { if (/\b(dob|d\.o\.b|date of birth|born)\b/i.test(line)) continue;
+    for (const m of line.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b(.{0,20})/g)) add(m[3], +m[2], +m[1], m[4]);
+    for (const m of line.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b(.{0,20})/g)) add(m[1], +m[2], +m[3], m[4]);
+    for (const m of line.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{4})\b(.{0,20})/gi)) add(m[3], MONTHS.indexOf(m[2].toLowerCase()) + 1, +m[1], m[4]); }
+  return out;
+}
+const OPLINE = /^\s*(?:primary |first |second |main )?(?:operators?|consultant|performed by|interventionalists?|cardiologists?)\b[^:\n]{0,20}[:\-]\s*(.+)$/gim;
+const isMine = (text, me) => { const n = String(me || '').trim(); if (n.length < 2) return false;
+  return [...String(text).matchAll(OPLINE)].some(m => word(n, m[1])); };
+function scrubReport(text, uid) {   // drop any line that holds this patient's name or number (and the usual identifier lines go later)
+  const p = PRIV.get(uid) || {}, pid = String(p.pid || '').replace(/[\s-]/g, ''), toks = nameToks(p.pname);
+  return String(text).split(/\r?\n/).filter(l => !(pid.length >= 4 && digitsJoined(l).toUpperCase().includes(pid.toUpperCase())) && !toks.some(t => word(t, l))).join('\n');
+}
+function matchScore(st, rep) {      // how sure we are that this report belongs to this study, and why
+  const p = PRIV.get(st.uid) || {}, hay = `${rep.name}\n${rep.text}`, flat = digitsJoined(hay), pid = String(p.pid || '').replace(/[\s-]/g, '');
+  if (st.acc && st.acc.length >= 4 && word(st.acc, hay)) return {s: 100, how: 'accession'};
+  if (pid.length >= 4 && word(pid, flat)) return {s: 90, how: 'hospital no.'};
+  const day = st.when != null ? Math.floor(st.when / 864e5) * 864e5 : null, min = st.when != null ? Math.round((st.when - day) / 6e4) : null;
+  const same = rep.dates.filter(d => d.day === day), timed = same.some(d => d.min != null && Math.abs(d.min - min) <= 120);
+  const [sur, giv] = nameToks(p.pname), hs = sur && word(sur, hay), hg = giv && word(giv, hay);
+  if (hs && hg) return {s: 70 + (same.length ? 10 : 0), how: 'name'};
+  if (hs && same.length) return {s: 60, how: 'name + date'};
+  if (timed) return {s: 50, how: 'date + time', check: true};
+  if (same.length) return {s: 30, how: 'date only', check: true};
+  return {s: 0};
+}
+function pairReports() {          // best pairs first, each report used once
+  const all = []; MT.cases.forEach((c, i) => MT.reports.forEach((r, j) => { const m = matchScore(MT.studies[i], r); if (m.s) all.push({i, j, ...m}); }));
+  all.sort((a, b) => b.s - a.s); const usedC = new Set(), usedR = new Set();
+  MT.cases.forEach(c => { if (!c.manual) { c.rep = -1; c.how = ''; c.check = false; } else usedR.add(c.rep); });
+  MT.cases.forEach((c, i) => { if (c.manual) usedC.add(i); });
+  for (const m of all) { if (usedC.has(m.i) || usedR.has(m.j)) continue;
+    if (m.how === 'date only' && all.filter(x => x.how === 'date only' && x.j === m.j && !usedC.has(x.i)).length > 1) continue;   // two studies that day: don't guess
+    usedC.add(m.i); usedR.add(m.j); Object.assign(MT.cases[m.i], {rep: m.j, how: m.how, check: !!m.check}); }
+  MT.cases.forEach(c => { if (!c.mineSet) c.mine = c.rep >= 0 && isMine(MT.reports[c.rep].text, $('#m-me').value); });
+}
+async function dcmPeek(f) {        // header only: which study, when, how many frames
+  if (f.size < 132) return null; const buf = await f.slice(0, Math.min(f.size, 256 << 10)).arrayBuffer(), u = new Uint8Array(buf, 128, 4);
+  if (u[0] !== 68 || u[1] !== 73 || u[2] !== 67 || u[3] !== 77) return null;
+  try { const v = dcmParse(buf).v; if (String(v.SOPClass || '') === '1.2.840.10008.1.3.10') return null; return v; } catch { return null; }
+}
+async function meetStudies(files, dir) {
+  MT.studies = []; MT.cases = []; MT.dir = dir; MT.profile = []; const by = new Map(); let k = 0, dcm = 0;
+  for (const f of files) { if (++k % 50 === 0) mSay(`Reading study headers… ${k} of ${files.length} files`);
+    if (/\.(pptx|pdf|docx|txt|rtf|xml|html?|json|ini|exe|dll|jpe?g|png|avi|mp4)$/i.test(f.name) || /^dicomdir$/i.test(f.name)) continue;
+    const v = await dcmPeek(f); if (!v) continue; dcm++;
+    const uid = String(v.StudyUID || '') || `nouid:${(f.webkitRelativePath || '').split('/').slice(0, -2).join('/')}`;
+    let st = by.get(uid); if (!st) by.set(uid, st = {uid, acc: '', when: null, files: [], runs: 0});
+    st.files.push(f); if ((parseInt(v.Frames) || 1) >= 8) st.runs++;
+    if (!st.acc) st.acc = String(v.Accession || '').replace(/[^\w.-]/g, '').slice(0, 24);
+    const t = dcmTime({AcqDate: v.StudyDate, AcqTime: v.StudyTime}) ?? dcmTime(v); if (t != null && (st.when == null || t < st.when)) st.when = t;
+    if (!PRIV.has(uid)) PRIV.set(uid, {pid: String(v.PatID || ''), pname: String(v.PatName || '')}); }
+  MT.studies = [...by.values()].filter(s => s.files.length).sort((a, b) => (a.when ?? 9e15) - (b.when ?? 9e15));
+  MT.cases = MT.studies.map(s => ({uid: s.uid, rep: -1, how: '', mine: false, include: s.runs > 0, picks: null, status: ''}));
+  if (MT.reports.length) pairReports();
+  $('#m-studies-st').textContent = `${MT.studies.length} stud${MT.studies.length === 1 ? 'y' : 'ies'} (${dcm} DICOM files)`;
+  mSay(MT.studies.length ? (MT.reports.length ? 'Studies read. Check the list, then press Build all decks.' : 'Studies read. Now choose the reports folder.') : 'No DICOM studies found in that folder.', !MT.studies.length);
+  renderMeet();
+}
+async function meetReports(files) {
+  const list = files.filter(f => /\.(pdf|docx|txt|rtf)$/i.test(f.name) && !/^~\$/.test(f.name)); MT.reports = []; let bad = 0, k = 0;
+  for (const f of list) { mSay(`Reading reports… ${++k} of ${list.length}`);
+    try { const text = await reportText(f); MT.reports.push({name: f.name.replace(/\.[^.]+$/, ''), text, dates: repDates(`${f.name}\n${text}`)}); } catch { bad++; } }
+  MT.cases.forEach(c => { c.manual = false; c.mineSet = false; });
+  $('#m-reports-st').textContent = `${MT.reports.length} report${MT.reports.length === 1 ? '' : 's'}${bad ? ` (${bad} unreadable: scanned PDFs need retyping)` : ''}`;
+  if (MT.studies.length) pairReports(); renderMeet();
+  if (MT.studies.length) mSay('Reports matched to studies. Check the list, then press Build all decks.');
+}
+const repLabel = (r, j) => { const d = r.dates[0], t = autoTitle(r.text); return `Report ${j + 1}${d ? ' · ' + new Date(d.day).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}) : ''} · ${t.title}`; };
+const when = t => t == null ? '—' : new Date(t).toLocaleString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'});
+function renderMeet() {
+  const el = $('#m-cases'); if (!MT.cases.length) { el.innerHTML = ''; $('#m-build').disabled = true; return; }
+  const mine = MT.cases.filter(c => c.include && c.mine), need = mine.filter(c => !c.picks).length, norep = MT.cases.filter(c => c.include && c.rep < 0).length;
+  el.innerHTML = `<p class="note">${MT.cases.filter(c => c.include).length} cases to build · ${mine.length} yours${need ? ` (${need} still to pick: press Pick runs)` : ''} · ${norep ? `${norep} without a report` : 'every case has a report'}.</p>
+  <table><thead><tr><th>#</th><th>When</th><th>Accession</th><th>Runs</th><th>Report</th><th>Yours</th><th>Runs used</th><th>Status</th></tr></thead><tbody>${MT.cases.map((c, i) => { const s = MT.studies[i];
+    return `<tr data-i="${i}"><td><input type="checkbox" class="m-inc" ${c.include ? 'checked' : ''} aria-label="Include case ${i + 1}"> ${i + 1}</td><td>${esc(when(s.when))}</td><td>${esc(s.acc || '—')}</td><td>${s.runs}</td>
+    <td><select class="m-rep" aria-label="Report for case ${i + 1}"><option value="-1">— no report —</option>${MT.reports.map((r, j) => `<option value="${j}" ${c.rep === j ? 'selected' : ''}>${esc(repLabel(r, j))}</option>`).join('')}</select>
+      <div class="${c.rep < 0 ? 'bad' : c.check ? 'warn' : 'ok'}">${c.rep < 0 ? 'not found: choose it' : c.manual ? 'chosen by you' : `matched by ${esc(c.how)}${c.check ? ': check' : ''}`}</div></td>
+    <td><input type="checkbox" class="m-mine" ${c.mine ? 'checked' : ''} aria-label="Your case ${i + 1}"></td>
+    <td>${c.mine ? `<button class="btn sm m-pick">${c.picks ? 'Change picks' : 'Pick runs'}</button>` : 'automatic'}${c.picks ? ' ✓' : ''}</td><td class="m-st">${esc(c.status)}</td></tr>`; }).join('')}</tbody></table>`;
+  $('#m-build').disabled = MT.busy || !MT.cases.some(c => c.include); $('#m-profile').disabled = MT.busy || !MT.profile.length;
+}
+$('#m-cases').addEventListener('change', e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const c = MT.cases[+tr.dataset.i];
+  if (e.target.classList.contains('m-inc')) c.include = e.target.checked;
+  if (e.target.classList.contains('m-mine')) { c.mine = e.target.checked; c.mineSet = true; }
+  if (e.target.classList.contains('m-rep')) { c.rep = +e.target.value; c.manual = true; c.check = false; c.how = ''; c.status = c.status && 'report changed: will rebuild'; c.stale = true; if (!c.mineSet) c.mine = c.rep >= 0 && isMine(MT.reports[c.rep].text, $('#m-me').value); }
+  renderMeet(); });
+$('#m-cases').addEventListener('click', e => { const b = e.target.closest('.m-pick'); if (b && !MT.busy) meetPick(+b.closest('tr').dataset.i); });
+$('#m-me').addEventListener('input', e => { store.set('me', e.target.value.trim()); MT.cases.forEach(c => { if (!c.mineSet) c.mine = c.rep >= 0 && isMine(MT.reports[c.rep].text, e.target.value); }); renderMeet(); });
+function reportFacts(text) {      // the report's own words for the summary and conclusion slides, without identifier lines
+  const sec = {}, KEYS = [['ind', /indication|history|presentation|clinical (?:details|summary)|reason/i], ['find', /findings|diagnostic|baseline|angiogra/i],
+    ['proc', /procedure|intervention|pci\b/i], ['out', /outcome|result|complication/i], ['conc', /conclusion|summary|impression|recommendation|plan|follow[- ]?up/i]];
+  let head = null;
+  for (let line of String(text).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    if (IDLINE.test(line) || OPLINE.test(line) || /^page \d+|catheteri[sz]ation report/i.test(line)) { OPLINE.lastIndex = 0; continue; } OPLINE.lastIndex = 0;
+    const h = line.match(/^([A-Za-z][A-Za-z /&]{2,40})\s*:\s*(.*)$/);
+    if (h && KEYS.some(([, re]) => re.test(h[1]))) { head = KEYS.find(([, re]) => re.test(h[1]))[0]; line = h[2]; if (!line) continue; }
+    else if (line.length < 50 && !/[.;]$/.test(line) && KEYS.some(([, re]) => re.test(line))) { head = KEYS.find(([, re]) => re.test(line))[0]; continue; }
+    if (head) (sec[head] = sec[head] || []).push(...splitSentences(line).filter(s => !idRisk(s)));
+  }
+  const first = (k, n = 1) => (sec[k] || []).slice(0, n).join(' ').slice(0, 220);
+  return {presentation: first('ind', 2), anatomy: first('find', 2), strategy: first('proc'), outcome: first('out'), conclusion: (sec.conc || sec.out || []).slice(0, 5)};
+}
+function stepsWanted(text) {      // how many procedure steps the report describes → how many working-view runs to show
+  const items = parseReport(text).items, sc = (k, t) => count(STRONG[k], t);
+  const n = items.filter(it => { const mid = Math.max(sc('wire', it.text), sc('prep', it.text), sc('stent', it.text)); return mid > 0 && mid >= Math.max(sc('pre', it.text), sc('ivus', it.text), sc('final', it.text)); }).length;
+  return n ? Math.max(2, Math.min(6, n)) : null;
+}
+const caseName = (i, s, title) => `${String(i + 1).padStart(2, '0')}_Acc-${s.acc || 'none'}_${title.replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)}.pptx`;
+async function loadCase(i, n, total) {   // reset, read one study with its report, pick runs
+  const c = MT.cases[i], s = MT.studies[i], rep = c.rep >= 0 ? MT.reports[c.rep] : null, text = rep ? scrubReport(rep.text, s.uid) : '';
+  clips = []; assign = {}; unplaced = []; left = []; story = null; moved = false; ivmap = {ref: null, pts: {}}; built = null; pickSeen = false;
+  const t = text ? autoTitle(text) : {title: 'PCI case', subtitle: ''}, f = reportFacts(text);
+  kase = Object.fromEntries(FIELDS.map(k => [k, ''])); Object.assign(kase, {title: t.title, subtitle: t.subtitle, report: text, date: s.when != null ? new Date(s.when).toISOString().slice(0, 10) : '',
+    presentation: f.presentation, anatomy: f.anatomy, strategy: f.strategy, outcome: f.outcome});
+  FIELDS.forEach(k => $('#f-' + k).value = kase[k] || ''); syncReport();
+  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, midWant: stepsWanted(text)};
+  await addFiles(s.files);
+  if (c.picks) clips.forEach(x => { const p = c.picks[x.fkey]; if (p) Object.assign(x, p); else if (x.src === 'dicom') x.skip = true; });
+  moved = false; match(); Object.keys(assign).forEach(id => assign[id] = assign[id].filter(t => idRisk(t) ? (left.push(t), false) : true)); moved = true;
+  renderClips(); renderDeck();
+}
+let mPicking = -1;
+async function meetPick(i) {
+  MT.busy = true; renderMeet(); mSay(`Opening case ${i + 1}…`);
+  try { await loadCase(i, i + 1, MT.cases.length); mPicking = i;
+    $('#m-back').hidden = false; $('#m-back span').textContent = `Meeting case ${i + 1}, accession ${MT.studies[i].acc || 'none'}: click the runs to keep or drop, then press Back to meeting.`;
+    show('clips'); }
+  catch (e) { mSay(`Couldn't open case ${i + 1}: ${e.message || e}`, true); }
+  finally { MT.busy = false; MEET = null; renderMeet(); }
+}
+$('#m-backbtn').onclick = () => { const i = mPicking; if (i < 0) return show('meeting');
+  const c = MT.cases[i]; c.picks = Object.fromEntries(clips.filter(x => x.src === 'dicom' && x.fkey).map(x => [x.fkey, {skip: !!x.skip, phase: x.phase, caption: x.caption, userPhase: x.userPhase}]));
+  c.stale = true; c.status = c.status ? 'picks changed: will rebuild' : ''; pickSeen = true; logPicks();       // your picks also teach the automatic picker
+  mPicking = -1; $('#m-back').hidden = true; clips = []; renderClips(); show('meeting'); renderMeet(); mSay(`Picks saved for case ${i + 1}.`); };
+async function exists(dir, name) { try { await dir.getFileHandle(name); return true; } catch { return false; } }
+async function meetBuild(parent) {
+  if (MT.busy) return; MT.busy = true; renderMeet(); const log = $('#m-log'); log.innerHTML = '';
+  const say = (t, cls = '') => { const li = document.createElement('li'); li.textContent = t; li.className = cls; log.appendChild(li); return li; };
+  const date = $('#m-date').value || today(), list = MT.cases.map((c, i) => i).filter(i => MT.cases[i].include), done = [];
+  let out = null, ok = 0, skipped = 0, failed = 0; const t0 = Date.now();
+  try {
+    if (parent) { if (!await permit(parent)) throw new Error('the app needs permission to write in that folder: press Build again and choose Allow');
+      out = await parent.getDirectoryHandle(`Meeting ${date}`, {create: true}); }
+    for (const [k, i] of list.entries()) { const c = MT.cases[i], s = MT.studies[i], li = say(`Case ${i + 1} (${k + 1} of ${list.length}): reading…`);
+      mSay(`Building case ${k + 1} of ${list.length}…`); c.status = 'building…'; renderMeet();
+      try {
+        const title = c.rep >= 0 ? autoTitle(scrubReport(MT.reports[c.rep].text, s.uid)).title : 'PCI case', fname = caseName(i, s, title);
+        if (out && !c.stale && await exists(out, fname)) { c.status = 'already built'; c.file = fname; c.title = title; done.push(i); skipped++; li.textContent = `Case ${i + 1}: already in the folder, kept`; li.className = 'done'; continue; }
+        await loadCase(i, k + 1, list.length);
+        if (!usable().length) throw new Error('no runs to show');
+        saveDir = out; show('export'); await build(); saveDir = null;
+        if (!built) throw new Error($('#buildstatus').textContent.replace(/^Couldn't build: /, ''));
+        MT.profile.push({case: k + 1, mine: !!c.mine, picked: !!c.picks, steps: MEET.midWant, runs: caseRuns().map(x => ({min: Math.round(((x.mtime || 0) - (caseRuns()[0].mtime || 0)) / 6e3) / 10, frames: x.n, fps: x.fps,
+          view: projKey(x), role: x.role, fluoro: !!x.fluoro, field: x.field || null, ivus: !!x.isIvus, kept: !x.skip}))});
+        Object.assign(c, {status: `done · ${built.slides} slides · ${built.mb.toFixed(0)} MB${c.mine && !c.picks ? ' · automatic picks' : ''}`, file: built.name, title, stale: false}); done.push(i); ok++;
+        li.textContent = `Case ${i + 1}: ${built.name} (${built.mb.toFixed(1)} MB)`; li.className = 'done';
+      } catch (e) { failed++; c.status = `failed: ${e.message || e}`; li.textContent = `Case ${i + 1}: ${c.status}`; li.className = 'bad'; saveDir = null; }
+      finally { MEET = null; clips = []; assign = {}; built = null; renderMeet(); }
+    }
+    if (done.length) { const li = say('Agenda deck…'); await agenda(out, date, done); li.textContent = 'Agenda deck: 00_Agenda.pptx'; li.className = 'done'; }
+    const mins = Math.round((Date.now() - t0) / 6e4), mineAuto = done.filter(i => MT.cases[i].mine && !MT.cases[i].picks).length;
+    mSay(`${ok} built${skipped ? `, ${skipped} already there` : ''}${failed ? `, ${failed} failed (see the list)` : ''} in ${mins < 1 ? 'under a minute' : mins + ' min'}. ${out ? `Open "Meeting ${date}" and start with 00_Agenda.pptx` : 'Saved to your downloads folder'}.${mineAuto ? ` ${mineAuto} of your cases used automatic picks: press Pick runs, then Build all again to replace just those.` : ''}`, failed > 0);
+  } catch (e) { mSay(`Couldn't build the meeting: ${e.message || e}`, true); }
+  finally { MT.busy = false; saveDir = null; MEET = null; show('meeting'); renderMeet(); }
+}
+async function agenda(out, date, idx) {      // one slide per ten cases, each line opens that case's deck (keep the folder together)
+  const pres = new PptxGenJS(); pres.layout = 'LAYOUT_WIDE'; pres.title = `Clinical meeting ${date}`;
+  const BG = '0B0F14', FG = 'F2F4F7', MUTE = '9AA4B2', RED = 'E03C31', M = .45;
+  const d = new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+  const t = pres.addSlide(); t.background = {color: BG}; t.addShape(pres.ShapeType.rect, {x: 0, y: 0, w: .12, h: 7.5, fill: {color: RED}, line: {color: RED}});
+  t.addText('Clinical meeting', {x: M, y: 2.6, w: 12, h: 1.2, fontSize: 44, bold: true, color: FG}); t.addText(`${d} · ${idx.length} cases`, {x: M, y: 3.8, w: 12, h: .7, fontSize: 22, color: MUTE});
+  t.addText('Click a case to open it; it returns here when it ends. Not for diagnosis: open the original study in PACS when it matters.', {x: M, y: 6.6, w: 12, h: .5, fontSize: 12, color: MUTE});
+  for (let p = 0; p < idx.length; p += 10) { const sl = pres.addSlide(); sl.background = {color: BG};
+    sl.addShape(pres.ShapeType.rect, {x: 0, y: 0, w: .12, h: 7.5, fill: {color: RED}, line: {color: RED}});
+    sl.addText(`Cases ${p + 1}–${Math.min(idx.length, p + 10)}`, {x: M, y: .25, w: 12, h: .8, fontSize: 30, bold: true, color: FG});
+    idx.slice(p, p + 10).forEach((i, r) => { const c = MT.cases[i], s = MT.studies[i];
+      sl.addText([{text: `${p + r + 1}.  ${c.title || 'PCI case'}`, options: {hyperlink: {url: c.file, tooltip: 'Open this case'}, color: FG, bold: true}},
+        {text: `   Accession ${s.acc || 'none'} · ${when(s.when)}`, options: {color: MUTE}}], {x: M + .2, y: 1.25 + r * .58, w: 12.4, h: .5, fontSize: 18}); }); }
+  const data = await pres.write({outputType: 'arraybuffer'}); saveDir = out;
+  try { await saveFile('00_Agenda.pptx', data, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); } finally { saveDir = null; }
+}
+$('#m-studies').onclick = async () => {
+  if (MT.busy) return;
+  if (!hasFSA) return $('#m-studies-in').click();
+  try { const dir = await showDirectoryPicker({id: 'pcimeeting', mode: 'readwrite'}); MT.busy = true; mSay('Listing files…'); await meetStudies(await filesOf(dir), dir); }
+  catch (e) { if (e.name === 'SecurityError') { hasFSA = false; mSay('This computer blocks direct folder access. Press the button again: the ordinary folder window works (decks then go to Downloads).', true); }
+    else if (e.name !== 'AbortError') mSay(`Couldn't read the studies: ${e.message || e}`, true); }
+  finally { MT.busy = false; renderMeet(); }
+};
+$('#m-studies-in').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; MT.busy = true;
+  try { await meetStudies(fs, null); } catch (err) { mSay(`Couldn't read the studies: ${err.message || err}`, true); } finally { MT.busy = false; renderMeet(); } };
+$('#m-reports').onclick = async () => {
+  if (MT.busy) return;
+  if (!hasFSA) return $('#m-reports-in').click();
+  try { const dir = await showDirectoryPicker({id: 'pcireports', mode: 'read'}); MT.busy = true; await meetReports(await filesOf(dir)); }
+  catch (e) { if (e.name === 'SecurityError') { hasFSA = false; $('#m-reports-in').click(); } else if (e.name !== 'AbortError') mSay(`Couldn't read the reports: ${e.message || e}`, true); }
+  finally { MT.busy = false; renderMeet(); }
+};
+$('#m-reports-in').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; MT.busy = true;
+  try { await meetReports(fs); } catch (err) { mSay(`Couldn't read the reports: ${err.message || err}`, true); } finally { MT.busy = false; renderMeet(); } };
+$('#m-build').onclick = () => meetBuild(MT.dir);
+$('#m-profile').onclick = async () => {    // run timings and views only: no images, names, numbers, dates or accession numbers
+  const data = new TextEncoder().encode(JSON.stringify({app: 'PCI case deck', note: 'Run patterns only, for tuning the automatic picks. No images or identifiers.', cases: MT.profile}, null, 1));
+  saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
+if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); }
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});

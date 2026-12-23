@@ -231,6 +231,54 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(lerrs.length === 0, 'no errors while learning', lerrs.slice(0, 2).join(' | '));
   await lp.close();
 
+  // 11. Clinical meeting: a week of studies and a separate folder of PDF reports → paired, own cases flagged, one deck per case + agenda
+  const MW = path.join(FIX, 'meeting-week'), mp = await ctx.newPage(); const merrs = []; mp.on('pageerror', e => merrs.push(e.message)); mp.on('dialog', x => x.accept());
+  await mp.goto(URL_, {timeout: 180000}); await mp.evaluate(() => localStorage.removeItem('pcideck:picklog'));   // rule picks, not section 10's learned ones
+  await mp.goto('about:blank'); await mp.goto(URL_ + '#selftest', {timeout: 180000}); await mp.waitForTimeout(1500);
+  await mp.click('#meetingtab'); await mp.fill('#m-me', 'Testop');
+  await mp.evaluate(() => { for (const id of ['ms', 'mr']) { const i = document.createElement('input'); i.type = 'file'; i.id = id; i.webkitdirectory = true; i.multiple = true; document.body.append(i); } });
+  await mp.setInputFiles('#ms', path.join(MW, 'Studies')); await mp.setInputFiles('#mr', path.join(MW, 'Reports'));
+  await mp.evaluate(async () => {   // the studies folder as the browser hands it over; the meeting folder and its decks are captured
+    window.__written = {};
+    const dir = (name, pre = '') => ({kind: 'directory', name, kids: new Map(), async *values() { yield* this.kids.values(); },
+      async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+      async getDirectoryHandle(n, o) { if (!this.kids.has(n)) { if (!o || !o.create) throw new DOMException('no', 'NotFoundError'); this.kids.set(n, dir(n, pre + name + '/')); } return this.kids.get(n); },
+      async getFileHandle(n, o) { const full = pre + name + '/' + n; if (!(o && o.create) && !(full in window.__written)) throw new DOMException('no', 'NotFoundError');
+        const chunks = []; return {createWritable: async () => ({write: async x => chunks.push(x), close: async () => { window.__written[full] = new Blob(chunks); }})}; }});
+    await window.__pciTest.meetStudies([...document.querySelector('#ms').files], dir('Studies'));
+    await window.__pciTest.meetReports([...document.querySelector('#mr').files]); });
+  const mc = await mp.evaluate(() => window.__pciTest.MT.cases.map(c => [c.how, c.mine]));
+  ok(mc.length === 4 && mc.map(x => x[0]).join() === 'accession,hospital no.,name,date + time', 'Meeting: 4 studies paired with their PDF reports by accession, hospital number, name and date + time; the stray report left out', JSON.stringify(mc));
+  ok(mc.map(x => x[1]).join() === 'true,false,false,true', 'Meeting: your cases found from the operator line', mc.map(x => x[1]).join());
+  const mtext = await mp.evaluate(() => document.body.innerText);
+  ok(!/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|9000000|9000 000|1900|Alphatest/i.test(mtext) && /ACC1001/.test(mtext), 'Meeting: the case list shows accession numbers only (no names, numbers or report file names)');
+  await mp.click('tr[data-i="0"] .m-pick'); await mp.waitForSelector('#m-back:not([hidden])', {timeout: 120000});
+  const mt = await mp.$$eval('#pickgrid .tile', ts => ts.map(x => [x.querySelector('span').textContent, x.getAttribute('aria-pressed') === 'true']));
+  const fl = mt.find(([n]) => /09:12/.test(n));
+  ok(mt.length === 12 && !mt[0][1] && fl && !fl[1] && mt.filter(([, v]) => v).length >= 8, 'Meeting: Pick runs opens your case with pre, each procedure step, IVUS and post picked (test shot and fluoro store left out)', mt.map(([n, v]) => n + (v ? '*' : '')).join(' | '));
+  await (await mp.$$('#pickgrid .tile'))[0].click(); await mp.click('#m-backbtn');
+  t = Date.now(); await mp.click('#m-build');
+  await mp.waitForFunction(() => /built|Couldn't/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
+  const mst = await mp.textContent('#m-status'), mms = Date.now() - t, mw = await mp.evaluate(() => Object.keys(window.__written));
+  ok(/^4 built/.test(mst) && mw.length === 5 && mw.every(n => /^Studies\/Meeting \d{4}-\d\d-\d\d\/(00_Agenda|0[1-4]_Acc-ACC100[1-4]_)/.test(n)), 'Meeting: Build all wrote 4 case decks + an agenda into a "Meeting <date>" folder', `${mst.slice(0, 140)} · ${mms} ms · ${mw.map(n => n.split('/').pop()).join(', ')}`);
+  const mleak = [], mslides = {}; let links = 0;
+  for (const n of mw) { const u = Buffer.from(await mp.evaluate(async n => { const u = new Uint8Array(await window.__written[n].arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, n), 'base64');
+    const z = await JSZip.loadAsync(u), sl = [];
+    for (const f of Object.keys(z.files).filter(f => !z.files[f].dir && !/media\//.test(f))) { const x = await z.file(f).async('string');
+      const m = x.match(/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|Alphatest|9000000\d|9000 000|1900|Testop|Otherdoc/); if (m) mleak.push(`${n.split('/').pop()}:${m[0]}`);
+      if (/00_Agenda/.test(n) && /slides\/_rels/.test(f)) links += (x.match(/Target="0[1-4]_[^"]+" TargetMode="External"/g) || []).length;
+      const k = f.match(/^ppt\/slides\/slide(\d+)\.xml$/); if (k) sl[+k[1]] = (x.match(/<a:t>[^<]*/g) || []).map(y => y.slice(5)).join(' | '); }
+    mslides[n.split('/').pop().slice(0, 2)] = sl; }
+  ok(!mleak.length, 'Meeting: no patient name, hospital number, date of birth or operator name in any deck', mleak.slice(0, 4).join(', '));
+  ok(links === 4, 'Meeting: the agenda links to each case deck (relative links: keep the folder together)', `links: ${links}`);
+  const c2 = (mslides['02'] || []).filter(Boolean), has = (re, ph) => c2.some(v => re.test(v) && (!ph || v.includes(`| ${ph} |`)));
+  ok(has(/Accession ACC1002/) && has(/The case/) && has(/Sion/, 'Wiring') && has(/Shockwave/, 'Lesion prep') && has(/Xience/, 'Stenting') && has(/Before and after/) && has(/Conclusion \| OUTCOME/) && !has(/Indication:|Conclusion:/, 'Baseline'),
+    'Meeting: case deck = accession, summary, report steps on their runs, before/after side by side, conclusion', c2.map(v => v.split(' | ').slice(2, 4).join(' ')).join(' / ').slice(0, 300));
+  await mp.click('#m-build'); await mp.waitForFunction(() => /already there/.test(document.querySelector('#m-status').textContent), null, {timeout: 300000});
+  ok(/^0 built, 4 already there/.test(await mp.textContent('#m-status')), 'Meeting: Build all again keeps decks already made (resumable)', (await mp.textContent('#m-status')).slice(0, 80));
+  ok(merrs.length === 0, 'no errors in meeting mode', merrs.slice(0, 2).join(' | '));
+  await mp.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');

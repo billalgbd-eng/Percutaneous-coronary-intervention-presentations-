@@ -31,6 +31,20 @@ Quick deck (the fast way: report + one click)
   want to change the runs first. Patient name, date of birth and number lines in the
   report are left out, but always check the slides yourself.
 
+Clinical meeting (the whole week: one deck per case + an agenda)
+  Once: on the Meeting tab type your surname as it appears in the reports' operator line.
+  Each week:
+  1. Choose the studies folder (the week's DICOM exports on the external drive).
+  2. Choose the reports folder (PDF with text, Word, .rtf or .txt).
+  3. Check the list: each study shows how its report was found. "check" means it was
+     matched by date and time only. Fix a pair with the drop-down if needed.
+  4. Your cases are ticked under "Yours": press Pick runs, choose, Back to meeting.
+  5. Press Build all decks. Decks go into "Meeting <date>" inside the studies folder.
+     Open 00_Agenda.pptx and click a case to open it. Keep the folder together.
+  Slides show the accession number only. Patient name and hospital number are used in
+  memory to find the report, never shown or saved. Decks are not for diagnosis: open
+  the original study in Synapse when a detail matters.
+
 Step by step
   Double-click the desktop icon. The app opens in its own window (a few seconds the
   first time: the speech engine is about 80 MB).
