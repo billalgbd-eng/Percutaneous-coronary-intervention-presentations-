@@ -14,9 +14,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC, VENDOR, OUT = ROOT / "app" / "heart-team", ROOT / "app" / "vendor", ROOT / "dist" / "heart-team"
-VERSION = "1.0"
+AI, NETS = ROOT / "build" / "heart-team-ai", ("ort", "wasm", "anat", "sten")
+VERSION = "2.0"
 CSP = ("default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; "
-       "media-src blob:; connect-src {connect}; {extra}form-action 'none'; base-uri 'none'")
+       "media-src blob:; worker-src blob:; connect-src {connect}; {extra}form-action 'none'; base-uri 'none'")
 
 
 def decoders() -> str:
@@ -44,12 +45,20 @@ def libs() -> str:
     return "\n".join(out)
 
 
-def page(edition: str, head: str) -> str:
+def models(inline: bool) -> str:
+    if not (AI / "anat.bin").exists():
+        sys.exit("run python tools/heart_team_model.py first")
+    return "\n" + "\n".join(f'<script type="application/octet-stream" id="ai-{n}">{base64.b64encode((AI / (n + ".bin")).read_bytes()).decode()}</script>' for n in NETS) if inline else ""
+
+
+def page(edition: str, head: str, inline: bool = False) -> str:
     s = (SRC / "index.html").read_text(encoding="utf-8")
     app = (SRC / "app.js").read_text(encoding="utf-8").replace("__EDITION__", edition).replace("__VERSION__", VERSION)
-    for mark, body in (("<!--HEAD-->", head), ("<!--LIBS-->", libs()), ("<script>/*SYNTAX*/</script>", script((SRC / "syntax.js").read_text(encoding="utf-8"))),
+    for mark, body in (("<!--HEAD-->", head), ("<!--LIBS-->", libs() + models(inline)), ("<script>/*SYNTAX*/</script>", script((SRC / "syntax.js").read_text(encoding="utf-8"))),
                        ("<script>/*GUIDELINES*/</script>", script((SRC / "guidelines.js").read_text(encoding="utf-8"))),
-                       ("<script>/*DECODERS*/</script>", script(decoders())), ("<script>/*APP*/</script>", script(app))):
+                       ("<script>/*DECODERS*/</script>", script(decoders())), ("<script>/*APP*/</script>", script(app)), ("<script>/*READER*/</script>", script((SRC / "reader.js").read_text(encoding="utf-8"))),
+                       ("<script>/*VIEW*/</script>", script("const AUTO_VIEW = " + (SRC / "view.json").read_text(encoding="utf-8") + ";\nconst AUTO_VALID = " + json.dumps((SRC / "validation.html").read_text(encoding="utf-8")) + ";")),
+                       ("/*AUTO*/", (SRC / "auto.js").read_text(encoding="utf-8"))):
         if s.count(mark) != 1:
             sys.exit(f"marker {mark} not found once")
         s = s.replace(mark, body)
@@ -77,7 +86,7 @@ def icon(n: int) -> bytes:      # white tile with a red forked vessel
 
 
 SW = """// Keeps the app on the device. It holds the program only, never case data.
-const V = 'heart-team-__HASH__', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const V = 'heart-team-__HASH__', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'ai/ort.bin', 'ai/wasm.bin', 'ai/anat.bin', 'ai/sten.bin'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('heart-team-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => { if (e.request.method === 'GET' && new URL(e.request.url).origin === location.origin) e.respondWith(caches.match(e.request, {ignoreSearch: true}).then(r => r || fetch(e.request))); });
@@ -91,13 +100,18 @@ def write(p: Path, data) -> None:
 
 
 def main() -> None:
-    write(OUT / "Heart-Team-Offline.html", page("offline", meta("'none'")))
-    write(OUT / "Heart-Team-Online.html", page("online", meta("https://api.anthropic.com")))
+    write(OUT / "Heart-Team-Offline.html", page("offline", meta("blob:"), True))
+    write(OUT / "Heart-Team-Online.html", page("online", meta("https://api.anthropic.com blob:"), True))
     write(OUT / "claude-page.html", page("claude", ""))
-    phone = page("offline", meta("'none'", "worker-src 'self'; manifest-src 'self'; ").replace("img-src data: blob:", "img-src 'self' data: blob:") +
+    for e, c in (("offline", "blob:"), ("online", "https://api.anthropic.com blob:")):      # the same pages without the 73 MB of networks, for quick tests
+        write(ROOT / "build" / "test" / f"{e}.html", page(e, meta(c)))
+    for n in NETS:
+        for d in ("iphone/ai", "ai"):
+            write(OUT / d / (n + ".bin"), (AI / (n + ".bin")).read_bytes())
+    phone = page("offline", meta("'self'", "worker-src 'self' blob:; manifest-src 'self'; ").replace("img-src data: blob:", "img-src 'self' data: blob:") +
                  '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">'
                  '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Heart Team">')
-    write(OUT / "iphone" / "index.html", phone)
+    write(OUT / "iphone" / "index.html", phone.replace("worker-src blob:; ", "", 1))
     write(OUT / "iphone" / "sw.js", SW.replace("__HASH__", hashlib.sha256(phone.encode()).hexdigest()[:12]))
     write(OUT / "iphone" / "manifest.webmanifest", json.dumps({"name": "Heart Team angiogram review", "short_name": "Heart Team", "start_url": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#ffffff",
           "icons": [{"src": "icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, indent=1))

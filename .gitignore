@@ -15,3 +15,6 @@ tests/windows/results.txt
 heart-team-*.json
 heart-team-report*.html
 patient-leaflet*.html
+build/
+dist/heart-team/Heart-Team-*.html
+dist/heart-team/**/ai/

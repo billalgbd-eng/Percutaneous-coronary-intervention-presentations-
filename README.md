@@ -222,19 +222,26 @@ evidence that fit the case, an MDT report and a plain-English patient leaflet.
 
 **It is decision support, not a certified medical device.** In the UK, clinical use needs your trust's governance approval.
 
-- The AI draft has not been validated against a core lab, or tested on real angiograms. Every lesion starts as a draft that the
-  cardiologist must confirm, and reports stay locked until all are.
+- **Automatic reading** runs on the device: it names the vessels, marks suspected lesions, reads dominance and drafts the score; the cardiologist confirms or rejects each one.
+  On 20 held-out studies it found 41% of expert lesions and none of 5 left main lesions, and its unconfirmed score did not track the experts. See `tests/heart-team/VALIDATION.md`.
+  Reports stay locked until every lesion is confirmed and the cardiologist ticks that every segment was checked.
+- The optional second reading by Claude has not been validated.
+- **Learning:** each finished case adjusts how readily each segment is suggested, and the "How well it reads" page compares methods and views. The networks themselves are not retrained.
 - The score arithmetic reproduces two published worked examples: 54.5 (Sianos 2005, Figure 5) and 48.5 (Serruys 2009, Figure 1).
   The total of 17 in Sianos 2005, Figure 6 does not match its own line items, so it is not used.
 - STS, EuroSCORE II and SYNTAX II 2020 are entered by hand from their official calculators.
 - Guidance: ESC 2024 chronic coronary syndromes (Tables 17, 22 and 23, read in full) and ESC 2023 acute coronary syndromes
   (checked against indexed text, not the full PDF). Reviewed 23 December 2026. Review `app/heart-team/guidelines.js` when ESC publishes again.
 - The name is used on the patient leaflet only. It is left out of the MDT report, the case file and every AI request.
-  Nothing is stored unless you save a case file, which is encrypted (AES-256-GCM, PBKDF2 with 600,000 rounds). Printed or saved reports are not encrypted.
+  A learning log (segments, views, outcomes; no identifiers) is kept in the browser. No other case data is stored unless you save a case file, which is encrypted (AES-256-GCM, PBKDF2 with 600,000 rounds). Printed or saved reports are not encrypted.
 - Masks are burned into kept frames. Filmed screens lose detail: use a DICOM export where you can. 12-bit JPEG DICOM is not supported.
 
 ```
+pip install onnx numpy && python tools/heart_team_model.py   # once: fetches and shrinks the networks
 python tools/build_heart_team.py
 node tests/heart-team/unit.js        # score and guideline rules
 node tests/heart-team/e2e.js         # built files in Chromium (needs playwright)
 ```
+
+The two single-file editions are about 73 MB because the networks are inside, so they are built locally and not kept in git.
+Networks: DxAssist angiography v0.3.0 (MIT). Runtime: ONNX Runtime Web (MIT). Validation data: CardioSyntax (CC BY 4.0).

@@ -38,16 +38,17 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;p
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;z-index:9;max-width:90vw}
 dialog{border:0;border-radius:12px;padding:22px;max-width:460px;width:92vw;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
 #printroot{display:none}@media print{:root{color-scheme:light!important}body{background:#fff}.paper .opts{grid-template-columns:repeat(3,1fr)!important}@page{margin:14mm}body>*{display:none!important}body>#printroot{display:block!important}.paper{border:0;padding:0}tr,figure,.keep{break-inside:avoid}h2,h3{break-after:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-#cv{scroll-margin-top:72px}
+#cv{scroll-margin-top:72px}.pic{display:block;width:100%;padding:0;border:0;overflow:hidden;background:#000;border-radius:4px}.pic .in{display:block;position:relative;transform-origin:0 0;transform:scale(var(--z,1)) translate(var(--x,0),var(--y,0))}.pic.full .in{transform:none}.thumbs .pic img{width:100%;aspect-ratio:auto;display:block;max-width:none}.pic i{position:absolute;border:1px solid #ffd400}.pic.full i{border-width:2px}.lesion .thumbs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.ev{margin-top:10px}
 </style></head><body>
 <header><div class="wrap"><h1>Heart Team angiogram review</h1><div class="row"><span class="badge" id="badge"></span><button id="demo">Load example case</button><button id="openf">Open case file</button><button id="savef">Save case file</button><button id="wipe" class="bad">Clear everything</button></div></div></header>
 <nav><div class="wrap" role="tablist" id="tabs"></div></nav>
 <main class="wrap">
 <section data-s="patient"><h2>Patient and presentation</h2><p class="mut">The name is used only on the printed patient leaflet. It is never saved in the case file, sent anywhere, or shown in the MDT report.</p><div id="form"></div></section>
 <section data-s="angio" hidden><h2>Angiogram</h2>
- <p class="mut">Add iPhone videos (MOV, MP4), photos, DICOM runs, or AVI. A DICOM export from the cath-lab system is much better than filming a screen.</p>
+ <p class="mut">Add four or five views as still frames, screengrabs, iPhone videos or DICOM. Mask any names, crop to the image, then press Read. A DICOM export is much better than a photo of a screen.</p>
  <div class="row"><label><input type="file" id="files" multiple hidden><button class="go" id="pick" type="button">Add videos or images</button></label><button id="pickdir" type="button">Add DICOM folder</button><input type="file" id="dir" webkitdirectory multiple hidden><span class="sm mut" id="fstat" role="status"></span></div>
  <details class="note" style="margin-top:12px"><summary><b>How to film the screen well</b></summary><p style="margin-top:8px">Best first choice: export DICOM. If you must film: hold the phone landscape and square to the screen, fill the frame with the image, dim the room, lock focus and exposure (press and hold), and film each run from before contrast arrives to washout. On the iPhone choose Settings, Camera, Formats, Most Compatible, so a hospital PC can play the file. Keep the patient’s name out of shot.</p></details>
+ <div id="auto" class="note" style="margin-top:12px"></div>
  <div class="two" style="margin-top:14px"><div><div class="row" id="clips" style="margin-bottom:10px"></div>
   <div id="viewer" hidden><canvas id="cv" class="look"></canvas><input type="range" id="scrub" min="0" value="0" aria-label="Frame">
    <div class="row"><button id="play">Play</button><button id="prev" aria-label="Previous frame">◀ Frame</button><button id="next" aria-label="Next frame">Frame ▶</button><select id="speed" style="width:auto" aria-label="Speed"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select><span class="sm mut" id="pos"></span></div>
@@ -55,17 +56,21 @@ dialog{border:0;border-radius:12px;padding:22px;max-width:460px;width:92vw;backg
    <div class="grid"><label class="f">Contrast<input type="range" id="fc" min="60" max="260" value="100"></label><label class="f">Brightness<input type="range" id="fb" min="50" max="180" value="100"></label><label class="c"><input type="checkbox" id="fi">Invert</label></div>
    <div class="row" style="margin-top:8px"><button id="cap" class="go">Keep this frame</button><button id="best">Find best frames in this run</button><button id="allmask">Use these masks on every run</button></div></div></div>
   <div><h3 style="margin-top:0">Key frames</h3><p class="sm mut">Label the view and tick each frame once you have checked that no name, date of birth or hospital number is visible.</p><div class="thumbs" id="keys"></div><div id="views"></div>
-   <h3>AI draft of the lesions</h3><div id="ai"></div></div></div></section>
+   <h3>Second reading by Claude</h3><div id="ai"></div></div></div></section>
 <section data-s="score" hidden><div class="two"><div><h2>SYNTAX score</h2><p class="mut">Tap a segment to add it to the open lesion. Tap again to mark it occluded, and once more to remove it.</p><div class="row" role="group" aria-label="Dominance" id="dom"></div><svg id="map" viewBox="70 40 480 470" role="group" aria-label="Coronary segments"></svg><p class="sm mut">Solid red: 50–99% stenosis. Dashed: occluded.</p><div id="diffuse"></div></div>
- <div><div id="total"></div><div class="row" style="margin:12px 0"><button id="addl" class="go">Add lesion</button></div><div id="lesions"></div><div id="reader"></div></div></div></section>
+ <div><div id="total"></div><div id="autosum"></div><div class="row" style="margin:12px 0"><button id="addl" class="go">Add lesion</button></div><div id="lesions"></div><div id="reader"></div></div></div></section>
 <section data-s="options" hidden><h2>Options and evidence</h2><div id="opt"></div></section>
 <section data-s="mdt" hidden><h2>MDT decision and reports</h2><div id="mdtf"></div><div id="gate"></div><div class="row" id="rtabs" style="margin:14px 0"></div><div id="report"></div></section>
+<section data-s="learn" hidden><h2>How well it reads</h2><div id="learn"></div></section>
 </main><div id="toast" role="status" hidden></div>
 <div id="printroot"></div>
 <dialog id="dlg"><form method="dialog"><h3 style="margin-top:0" id="dt"></h3><p id="dp" class="sm"></p><label class="f" id="dl">Passphrase<input type="password" id="dpass" autocomplete="off"></label><div class="row" style="margin-top:14px"><button value="ok" class="go" id="dok">OK</button><button value="no">Cancel</button></div></form></dialog>
 <!--LIBS-->
 <script>/*SYNTAX*/</script>
 <script>/*GUIDELINES*/</script>
+<script>/*VIEW*/</script>
+<script id="autocode">/*AUTO*/</script>
 <script>/*DECODERS*/</script>
 <script>/*APP*/</script>
+<script>/*READER*/</script>
 </body></html>
