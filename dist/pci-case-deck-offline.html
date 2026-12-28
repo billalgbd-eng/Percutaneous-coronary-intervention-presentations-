@@ -4122,7 +4122,7 @@ function unwrapLines(lines) {     // PDF reports break sentences at the page edg
     if (join) out[out.length - 1] = prev.replace(/-$/, m => /\d-$/.test(prev) ? '-' : '') + (/-$/.test(prev) ? '' : ' ') + l; else out.push(l); }
   return out;
 }
-const idRisk = s => /\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{6,}\b|\b(mr|mrs|ms|miss|bin|binti)\.? [A-Z]|\b[A-Z]{3,}(?: [A-Z]{3,}){2,}\b/.test(s);
+const idRisk = s => /\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{6,}\b|\b(?:[Mm]rs?|[Mm]s|[Mm]iss|[Mm]x|[Bb]inti?|[Dd]r|[Pp]rof|[Pp]rofessor|[Ss]ister|[Nn]urse|MRS?|MS|DR|PROF)\.? [A-Z]|\b[A-Z]{3,}(?: [A-Z]{3,}){2,}\b/.test(s);
 const splitSentences = s => s.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(x => x.trim()).filter(x => x.length > 3);   // 3.0 mm stays whole
 // "stent deployed, followed by POT" or "plaque shift; rewired and kissing" are two steps: split them so each can reach its own run
 const clauses = s => { const parts = s.split(/;\s+|,\s+(?=(?:followed by|and then|after which|then)\b)/i).map(x => x.trim());
@@ -5117,7 +5117,8 @@ function repDates(text) {          // procedure dates and times written in a rep
 }
 const OPLINE = /^\s*(?:primary |first |second |main )?(?:operators?|consultant|performed by|interventionalists?|cardiologists?)\b[^:\n]{0,20}[:\-]\s*(.+)$/gim;
 const isMine = (text, me) => { const n = String(me || '').trim(); if (n.length < 2) return false;
-  return [...String(text).matchAll(OPLINE)].some(m => word(n, m[1])); };
+  return [...String(text).matchAll(OPLINE)].some(m => word(n, m[1]))
+    || [...String(text).matchAll(/\boperator\s*\d\s+(.+?)(?=\s+operator\s*\d\b|$)/gim)].some(m => word(n, m[1])); };   // table rows: "Operator 1 Dr A B  Operator 2 Dr C D"
 function scrubReport(text, uid) {   // this patient's name becomes "the patient" (the sentence is kept); lines with their number go
   const p = PRIV.get(uid) || {}, pid = String(p.pid || '').replace(/[\s-]/g, ''), toks = nameToks(p.pname);
   const alt = toks.map(reEsc).join('|'), caps = toks.flatMap(t => [t.toUpperCase(), t[0].toUpperCase() + t.slice(1).toLowerCase()]).map(reEsc).join('|');
@@ -5420,7 +5421,7 @@ $('#m-profile').onclick = async () => {    // run timings and views only: no ima
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
 if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto');
   idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});
