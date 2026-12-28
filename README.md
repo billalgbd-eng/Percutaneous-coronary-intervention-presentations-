@@ -57,6 +57,14 @@ and builds one PowerPoint per case plus an agenda deck. The fellow can then run 
 PowerPoint without a radiographer driving Synapse.
 
 1. **Meeting** tab. Type your surname as it appears in the reports' operator line (once; it is remembered).
+   * **One click each week:** set the meeting drive folder once (the drive, or the folder holding the
+     year folders such as `WJM 2025`, `WJM 2026`). From then on, **Prepare this week's meeting** goes to
+     the newest year › month › week folder (dates read from names like `28th December`, `Week 4` or
+     `28.12.26`).
+     * It takes the list with a matching reports folder (`Angio` + `Angio reports`), skips EP/device
+       lists, and remembers your choice.
+     * Optionally it builds straight away when every case has a sure report match.
+     * Steps 2–3 below are the manual way.
 2. **Choose the studies folder**: the folder on the external drive that holds the week's DICOM exports
    (one folder per study, or all mixed: studies are grouped by their DICOM study ID).
 3. **Choose the reports folder**: PDF (with text, not scans), Word, .rtf or .txt.
@@ -64,13 +72,13 @@ PowerPoint without a radiographer driving Synapse.
    was found:
    * accession number in the report or its file name
    * hospital number in the report
-   * patient name in the report or its file name
+   * patient name in the report or its file name (surname + initial; a surname alone only if unique that week, marked *check*)
    * procedure date and time (marked *check*)
    * Fix a wrong or missing pair with the drop-down.
    * Untick a case to leave it out.
 5. **Your cases** (your surname on the operator line) are ticked under *Yours*. Press **Pick runs**,
    click runs to keep or drop, then **Back to meeting**. Your picks also teach the automatic picker.
-6. **Build all decks**. Decks go into `Meeting <date>` inside the studies folder:
+6. **Build all decks**. Decks go into `Meeting <date>` inside the week folder (or the studies folder you chose):
    * `00_Agenda.pptx`: click a case to open it; PowerPoint comes back to the agenda when it ends.
      Keep the folder together, because the links are relative.
    * `01_Acc-…pptx` and on, each with:

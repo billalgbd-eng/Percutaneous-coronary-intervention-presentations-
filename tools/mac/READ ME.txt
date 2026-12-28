@@ -36,13 +36,17 @@ Quick deck (the fast way: report + one click)
 
 Clinical meeting (the whole week: one deck per case + an agenda)
   Once: on the Meeting tab type your surname as it appears in the reports' operator line.
+  Once: press "Set meeting drive folder" and choose the drive (or the folder holding
+  the year folders, e.g. WJM 2025, WJM 2026).
   Each week:
-  1. Choose the studies folder (the week's DICOM exports on the external drive).
-  2. Choose the reports folder (PDF with text, Word, .rtf or .txt).
+  1. Press "Prepare this week's meeting": the app opens the newest year > month > week
+     folder and reads the list (e.g. Angio, its day folders) and its reports folder
+     (Angio reports). EP folders are left alone. Or choose the two folders yourself.
+  2. Reports may be PDF (with text), Word, .rtf or .txt, named any way.
   3. Check the list: each study shows how its report was found. "check" means it was
      matched by date and time only. Fix a pair with the drop-down if needed.
   4. Your cases are ticked under "Yours": press Pick runs, choose, Back to meeting.
-  5. Press Build all decks. Decks go into "Meeting <date>" inside the studies folder.
+  5. Press Build all decks. Decks go into "Meeting <date>" inside the week folder.
      Open 00_Agenda.pptx and click a case to open it. Keep the folder together.
   Slides show the accession number only. Patient name and hospital number are used in
   memory to find the report, never shown or saved. Decks are not for diagnosis: open

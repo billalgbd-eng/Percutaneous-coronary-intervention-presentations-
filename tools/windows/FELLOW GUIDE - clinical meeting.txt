@@ -22,16 +22,19 @@ What you are doing and the rules
 Once only: setup
   1. Get PCI-Case-Deck-Windows.zip from the consultant. Right-click it, choose
      Properties, tick Unblock if shown, then right-click and choose Extract All into
-     a folder you keep, such as Documents\PCI-Case-Deck.
+     a folder ON THE MEETING HARD DRIVE, e.g. E:\PCI-Case-Deck. It runs from there,
+     on any trust Windows computer the drive is plugged into.
   2. Make a desktop icon: right-click Start PCI Case Deck.bat, choose Show more
      options, then Send to, Desktop (create shortcut). The app opens in its own Edge
      window with the internet blocked.
-  3. On the drive, make one folder per meeting week with two folders inside it:
-       E:\Meeting week\Studies    for the DICOM exports
-       E:\Meeting week\Reports    for the reports
-  4. Open the app, click the Meeting tab and type the CONSULTANT'S surname exactly as
+  3. Open the app, click the Meeting tab and type the CONSULTANT'S surname exactly as
      it appears on the reports' operator line, e.g. Smith. The app remembers it, and
      those cases get flagged for hand-picking.
+  4. Press "Set meeting drive folder" and choose the hard drive (or the folder that
+     holds the year folders WJM 2025, WJM 2026). Choose Allow. The app remembers it
+     on this computer (do this once on each computer you use).
+  The drive keeps its usual layout: year > month > week > Angio (day folders with the
+  DICOM runs) and Angio reports, next to EP implant and EP reports.
   5. Check the drive is encrypted (BitLocker To Go asks for a password when you plug
      it in). If it doesn't, stop and ask IT.
 
@@ -40,28 +43,33 @@ The day before: export, build, check
   Allow time for this the afternoon before, not the morning of the meeting. How long
   a full week takes to build has not been measured yet: time your first run.
 
-  A. Export the studies from Synapse
+  A. Export the studies from Synapse (if they aren't already on the drive)
      1. Plug in the encrypted drive.
-     2. In Synapse, for each case on the meeting list: Export, DICOM, to a local
-        folder: E:\Meeting week\Studies. One subfolder per study is fine.
+     2. In Synapse, for each case: Export, DICOM, into that week's Angio folder, in
+        the day folder, e.g. WJM 2026 > December > 28th December > Angio > Monday.
      3. In the compression options tick JPEG Lossless. Never choose lossy JPEG.
      4. If Synapse says "transfer failed", export that study again on its own. If it
         fails twice, note the accession number and tell the consultant.
 
   B. Save the reports
-     1. Save each case's cath report into E:\Meeting week\Reports as PDF (or Word
-        or .txt).
+     1. Each case's cath report goes in that week's Angio reports folder, as PDF (or
+        Word or .txt).
      2. The PDF must contain text: if you can select words in it, it's fine. A
         scanned image can't be read.
-     3. Any file name works. If it holds the accession number, the match is certain.
+     3. Any file name works: the patient's name, the accession number or the hospital
+        number in the name or the report all let the app find it.
 
   C. Build the decks
      1. Open PCI Case Deck from the desktop icon and click the Meeting tab.
      2. Check the surname box shows the consultant's surname and the meeting date is
         right.
-     3. Press "1 - Choose the studies folder", pick E:\Meeting week\Studies and choose
-        Allow when Edge asks.
-     4. Press "2 - Choose the reports folder" and pick E:\Meeting week\Reports.
+     3. Press "Prepare this week's meeting". The app goes to the newest week
+        (newest year > month > week) and reads the Angio list and Angio reports.
+        Check the line under the button shows the right week and "Angio + Angio
+        reports". Wrong week? Press "Choose another week..." and pick the week folder.
+        Wrong list? Choose it in the "List presented" box: the app remembers it.
+     4. (Only if the drive is laid out differently: use "1 - Choose the studies
+        folder" and "2 - Choose the reports folder" instead.)
      5. Check the case list, row by row:
         - Green means matched by accession, hospital number or name: fine.
         - Amber "check" means matched by date and time only: open the report
@@ -77,7 +85,8 @@ The day before: export, build, check
         only the rest are built.
 
   D. Check the decks (about 1 minute per case)
-     The decks are in E:\Meeting week\Studies\Meeting <date>. Open each deck and check:
+     The decks are in the week folder, in "Meeting <date>", e.g. WJM 2026 > December >
+     28th December > Meeting 2026-12-29. Open each deck and check:
      [ ] The pre, procedure and post runs are there, and the cines play.
      [ ] No name, date of birth or hospital number appears on any slide.
      [ ] The summary and conclusion match the case.
@@ -91,7 +100,7 @@ The day before: export, build, check
 Meeting day: running it
   1. Arrive 10 minutes early. Plug the encrypted drive into the meeting-room computer
      and unlock it.
-  2. Open E:\Meeting week\Studies\Meeting <date> and double-click 00_Agenda.pptx.
+  2. Open the week folder > Meeting <date> and double-click 00_Agenda.pptx.
      Don't copy the folder anywhere: the agenda links only work with all the decks
      together in that folder.
   3. Press F5 to start the slideshow and go to the case list slide.
@@ -108,8 +117,11 @@ Meeting day: running it
 
 Troubleshooting
   "No DICOM studies found"
-      You picked the wrong folder or the export failed. Pick the Studies folder
-      itself and check it contains files.
+      The newest week is still empty, or the wrong list is chosen. Press "Choose
+      another week..." or change the list, and check the folder contains files.
+  "Not built automatically: some cases need a report checked"
+      Only when "Build straight away" is ticked. Check the amber and red rows, then
+      press Build all decks.
   Case shows 0 runs
       The export holds only stills or reports. Export that study again from Synapse.
   A report shows "not found"

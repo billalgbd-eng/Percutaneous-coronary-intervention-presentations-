@@ -250,13 +250,20 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
         <div><label for="m-me">Your surname as it appears in the reports' operator line</label><input type="text" id="m-me" placeholder="e.g. Smith" autocomplete="off"></div>
         <div><label for="m-date">Meeting date</label><input type="date" id="m-date"></div>
       </div>
-      <p style="margin:14px 0 6px"><button class="btn primary" id="m-studies">1 · Choose the studies folder</button> <span class="note" id="m-studies-st"></span></p>
+      <div style="margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
+        <p style="margin:0 0 8px"><button class="btn primary" id="m-week">Prepare this week's meeting</button> <button class="btn sm" id="m-pickweek">Choose another week…</button></p>
+        <p class="note" style="margin:0">Meeting drive folder: <b id="m-root">not set</b> <button class="btn sm" id="m-setroot">Set meeting drive folder</button> (once: the drive, or the folder that holds the year folders)</p>
+        <p id="m-listrow" hidden style="margin:8px 0 0"><label for="m-list" style="display:inline">List presented at this meeting </label><select id="m-list"></select> <span class="note" id="m-weekname"></span></p>
+        <p style="margin:8px 0 0"><label style="display:inline"><input type="checkbox" id="m-autobuild"> Build the decks straight away when every case has a sure report match</label></p>
+      </div>
+      <p class="note" style="margin:10px 0 0">Or choose the two folders yourself:</p>
+      <p style="margin:6px 0"><button class="btn" id="m-studies">1 · Choose the studies folder</button> <span class="note" id="m-studies-st"></span></p>
       <p style="margin:6px 0"><button class="btn" id="m-reports">2 · Choose the reports folder</button> <span class="note" id="m-reports-st"></span></p>
       <input type="file" id="m-studies-in" webkitdirectory multiple hidden><input type="file" id="m-reports-in" webkitdirectory multiple hidden>
       <div class="status" id="m-status"></div>
       <div id="m-cases"></div>
       <p style="margin:14px 0 6px"><button class="btn primary" id="m-build" disabled>3 · Build all decks</button> <button class="btn sm" id="m-profile" disabled>Save run profiles (for tuning the picks)</button></p>
-      <p class="note">Decks go into a new "Meeting &lt;date&gt;" folder inside the studies folder. Slides show the accession number only: no name, date of birth or hospital number. The cines are compressed video for discussion, not diagnosis: open the original in Synapse when it matters.</p>
+      <p class="note">Decks go into a new "Meeting &lt;date&gt;" folder inside the week folder (or the studies folder you chose). Slides show the accession number only: no name, date of birth or hospital number. The cines are compressed video for discussion, not diagnosis: open the original in Synapse when it matters.</p>
       <ul class="log" id="m-log"></ul>
     </div>
 
@@ -1946,21 +1953,23 @@ function scrubReport(text, uid) {   // drop any line that holds this patient's n
   const p = PRIV.get(uid) || {}, pid = String(p.pid || '').replace(/[\s-]/g, ''), toks = nameToks(p.pname);
   return String(text).split(/\r?\n/).filter(l => !(pid.length >= 4 && digitsJoined(l).toUpperCase().includes(pid.toUpperCase())) && !toks.some(t => word(t, l))).join('\n');
 }
-function matchScore(st, rep) {      // how sure we are that this report belongs to this study, and why
+function matchScore(st, rep, uniq) {      // how sure we are that this report belongs to this study, and why
   const p = PRIV.get(st.uid) || {}, hay = `${rep.name}\n${rep.text}`, flat = digitsJoined(hay), pid = String(p.pid || '').replace(/[\s-]/g, '');
   if (st.acc && st.acc.length >= 4 && word(st.acc, hay)) return {s: 100, how: 'accession'};
   if (pid.length >= 4 && word(pid, flat)) return {s: 90, how: 'hospital no.'};
   const day = st.when != null ? Math.floor(st.when / 864e5) * 864e5 : null, min = st.when != null ? Math.round((st.when - day) / 6e4) : null;
   const same = rep.dates.filter(d => d.day === day), timed = same.some(d => d.min != null && Math.abs(d.min - min) <= 120);
-  const [sur, giv] = nameToks(p.pname), hs = sur && word(sur, hay), hg = giv && word(giv, hay);
+  const [sur, giv] = nameToks(p.pname), hs = sur && word(sur, hay), hg = giv && (word(giv, hay) || word(giv[0], rep.name));   // "SMITH J 281226.pdf" counts
   if (hs && hg) return {s: 70 + (same.length ? 10 : 0), how: 'name'};
   if (hs && same.length) return {s: 60, how: 'name + date'};
+  if (hs && uniq && uniq.get(sur.toLowerCase()) === 1) return {s: 55, how: 'surname', check: true};
   if (timed) return {s: 50, how: 'date + time', check: true};
   if (same.length) return {s: 30, how: 'date only', check: true};
   return {s: 0};
 }
 function pairReports() {          // best pairs first, each report used once
-  const all = []; MT.cases.forEach((c, i) => MT.reports.forEach((r, j) => { const m = matchScore(MT.studies[i], r); if (m.s) all.push({i, j, ...m}); }));
+  const uniq = new Map(); MT.studies.forEach(s => { const t = nameToks((PRIV.get(s.uid) || {}).pname)[0]; if (t) uniq.set(t.toLowerCase(), (uniq.get(t.toLowerCase()) || 0) + 1); });
+  const all = []; MT.cases.forEach((c, i) => MT.reports.forEach((r, j) => { const m = matchScore(MT.studies[i], r, uniq); if (m.s) all.push({i, j, ...m}); }));
   all.sort((a, b) => b.s - a.s); const usedC = new Set(), usedR = new Set();
   MT.cases.forEach(c => { if (!c.manual) { c.rep = -1; c.how = ''; c.check = false; } else usedR.add(c.rep); });
   MT.cases.forEach((c, i) => { if (c.manual) usedC.add(i); });
@@ -1995,7 +2004,10 @@ async function meetStudies(files, dir) {
 async function meetReports(files) {
   const list = files.filter(f => /\.(pdf|docx|txt|rtf)$/i.test(f.name) && !/^~\$/.test(f.name)); MT.reports = []; let bad = 0, k = 0;
   for (const f of list) { mSay(`Reading reports… ${++k} of ${list.length}`);
-    try { const text = await reportText(f); MT.reports.push({name: f.name.replace(/\.[^.]+$/, ''), text, dates: repDates(`${f.name}\n${text}`)}); } catch { bad++; } }
+    try { const text = await reportText(f), name = f.name.replace(/\.[^.]+$/, ''), dates = repDates(`${name}\n${text}`);
+      for (const m of name.matchAll(/(?<!\d)(\d{2})(\d{2})(20\d{2}|\d{2})(?!\d)/g)) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];   // 281226 or 28122026 in a file name
+        if (+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) dates.push({day: Date.UTC(y, +m[2] - 1, +m[1]), min: null}); }
+      MT.reports.push({name, text, dates}); } catch { bad++; } }
   MT.cases.forEach(c => { c.manual = false; c.mineSet = false; });
   $('#m-reports-st').textContent = `${MT.reports.length} report${MT.reports.length === 1 ? '' : 's'}${bad ? ` (${bad} unreadable: scanned PDFs need retyping)` : ''}`;
   if (MT.studies.length) pairReports(); renderMeet();
@@ -2115,6 +2127,76 @@ async function agenda(out, date, idx) {      // one slide per ten cases, each li
   const data = await pres.write({outputType: 'arraybuffer'}); saveDir = out;
   try { await saveFile('00_Agenda.pptx', data, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); } finally { saveDir = null; }
 }
+// One click each week: drive folder → newest year → newest month → newest week → the list (e.g. Angio + Angio reports)
+let mRoot = null;
+function pathDate(path) {     // "WJM 2026/December/28th December" → 20261228; missing parts count as 0
+  let y = 0, mo = 0, d = 0;
+  for (const seg of path.split('/')) { const low = seg.toLowerCase();
+    const yy = low.match(/(?<!\d)(20\d\d)(?!\d)/); if (yy) y = +yy[1];
+    const mm = low.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/); if (mm) mo = MONTHS.indexOf(mm[1].slice(0, 3)) + 1;   // not "Deck"
+    const nd = low.match(/(?<!\d)([0-3]?\d)[./-](0?[1-9]|1[0-2])(?:[./-](\d{2,4}))?(?!\d)/);
+    if (nd) { d = +nd[1]; mo = +nd[2]; if (nd[3]) y = +nd[3] < 100 ? 2000 + +nd[3] : +nd[3]; }
+    else { const dd = low.replace(/(?<!\d)20\d\d(?!\d)/g, '').match(/(?<!\d)([0-3]?\d)(?:st|nd|rd|th)?(?!\d)/); if (dd && +dd[1] <= 31 && (mm || /week|wk|w\/?c|\d(?:st|nd|rd|th)/.test(low) || /^\s*\d{1,2}\s*$/.test(low))) d = +dd[1]; } }
+  return y * 10000 + mo * 100 + d;
+}
+const listNorm = s => String(s).toLowerCase().replace(/reports?/g, '').replace(/[^a-z0-9]/g, '');
+async function subdirs(dir) { const out = []; try { for await (const h of dir.values()) if (h.kind === 'directory' && !/^\.|^\$|^meeting \d|^system volume/i.test(h.name)) out.push(h); } catch {} return out; }
+async function newestWeek(root) {
+  let dir = root, path = root.name;
+  for (let depth = 0; depth < 5; depth++) {
+    const kids = await subdirs(dir);
+    if (!kids.length || kids.some(k => /report/i.test(k.name))) return {dir, path};      // a week holds the lists and their reports
+    const ranked = []; for (const k of kids) { const sc = pathDate(`${path}/${k.name}`); if (sc || kids.length === 1) ranked.push({k, sc, t: 0}); }
+    if (!ranked.length) for (const k of kids) ranked.push({k, sc: 0, t: 0});
+    const top = Math.max(...ranked.map(r => r.sc)), tied = ranked.filter(r => r.sc === top);
+    if (tied.length > 1) for (const r of tied) { try { r.t = await stamp(r.k); } catch {} }
+    tied.sort((a, b) => b.t - a.t); dir = tied[0].k; path += '/' + dir.name;
+  }
+  return {dir, path};
+}
+async function weekLists(week) {    // the lists in a week (Angio, EP implant…), each with its reports folder
+  const kids = await subdirs(week), reps = kids.filter(k => /report/i.test(k.name)), lists = kids.filter(k => !/report/i.test(k.name));
+  const pair = l => reps.find(r => listNorm(r.name) === listNorm(l.name)) || reps.find(r => { const a = listNorm(r.name), b = listNorm(l.name); return a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a)); });
+  const out = lists.map(l => ({name: l.name, studies: l, reports: pair(l) || null}));
+  return out.length ? out : [{name: week.name, studies: week, reports: week}];
+}
+const EPLIKE = /\bep\b|implant|device|pacing|pacemaker|electro|ablation|icd|crt/i;
+async function meetWeek(mode) {
+  if (MT.busy) return; let build = false;
+  try {
+    MT.busy = true; renderMeet();
+    if (mode === 'pick') { if (!hasFSA) throw new Error('this computer blocks direct folder access: use buttons 1 and 2 below');
+      MT.week = await showDirectoryPicker({id: 'pciweek', mode: 'readwrite'}); MT.weekPath = MT.week.name; }
+    else if (mode !== 'list') {
+      if (!mRoot) throw new Error('press Set meeting drive folder first (once), then Prepare this week\u2019s meeting');
+      if (!await permit(mRoot)) throw new Error('the app needs your permission for the meeting drive: press again and choose Allow');
+      mSay('Finding the newest week…'); const w = await newestWeek(mRoot); MT.week = w.dir; MT.weekPath = w.path; }
+    const lists = MT.lists = await weekLists(MT.week), want = store.get('mlist');
+    let i = mode === 'list' ? +$('#m-list').value : lists.findIndex(l => want && listNorm(l.name) === want);
+    if (i < 0) i = Math.max(0, lists.findIndex(l => l.reports && !EPLIKE.test(l.name)));
+    $('#m-list').innerHTML = lists.map((l, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(l.name)}${l.reports ? ' + ' + esc(l.reports.name) : ' (no reports folder found)'}</option>`).join('');
+    $('#m-listrow').hidden = false; $('#m-weekname').textContent = 'Week: ' + MT.weekPath.split('/').join(' › ');
+    const L = lists[i]; mSay(`Reading ${L.name}…`);
+    await meetStudies(await filesOf(L.studies), MT.week);
+    if (L.reports) await meetReports(await filesOf(L.reports)); else mSay(`No reports folder found next to ${L.name}: choose it with button 2.`, true);
+    $('#m-studies-st').textContent += ` · from ${MT.weekPath.split('/').slice(-1)[0]} › ${L.name}`;
+    build = $('#m-autobuild').checked && MT.cases.length && MT.cases.every(c => !c.include || (c.rep >= 0 && !c.check));
+    if ($('#m-autobuild').checked && !build && MT.cases.length) mSay('Not built automatically: some cases need a report checked (amber or red). Check them, then press Build all decks.', true);
+  } catch (e) { if (e.name !== 'AbortError') mSay(`Couldn't prepare the week: ${e.message || e}`, true); }
+  finally { MT.busy = false; renderMeet(); }
+  if (build) await meetBuild(MT.dir);
+}
+const showMRoot = () => { $('#m-root').textContent = mRoot ? mRoot.name : 'not set'; $('#m-setroot').textContent = mRoot ? 'Change' : 'Set meeting drive folder'; };
+$('#m-week').onclick = () => meetWeek('newest');
+$('#m-pickweek').onclick = () => meetWeek('pick');
+$('#m-list').onchange = () => { const l = MT.lists && MT.lists[+$('#m-list').value]; if (l) store.set('mlist', listNorm(l.name)); meetWeek('list'); };
+$('#m-autobuild').onchange = e => store.set('mauto', e.target.checked);
+$('#m-setroot').onclick = async () => {
+  if (!hasFSA) return mSay('This computer blocks direct folder access: use buttons 1 and 2 below.', true);
+  try { mRoot = await showDirectoryPicker({id: 'pcimroot', mode: 'readwrite'}); const kept = await idbPut('mroot', mRoot); showMRoot();
+    mSay(kept ? 'Meeting drive folder set. Each week, press Prepare this week\u2019s meeting.' : 'Meeting drive folder set until you close the app (this browser would not remember it).'); }
+  catch (e) { if (e.name === 'SecurityError') hasFSA = false; if (e.name !== 'AbortError') mSay(`Couldn't set the folder: ${e.message}`, true); }
+};
 $('#m-studies').onclick = async () => {
   if (MT.busy) return;
   if (!hasFSA) return $('#m-studies-in').click();
@@ -2138,8 +2220,9 @@ $('#m-build').onclick = () => meetBuild(MT.dir);
 $('#m-profile').onclick = async () => {    // run timings and views only: no images, names, numbers, dates or accession numbers
   const data = new TextEncoder().encode(JSON.stringify({app: 'PCI case deck', note: 'Run patterns only, for tuning the automatic picks. No images or identifiers.', cases: MT.profile}, null, 1));
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
-if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT});   // automated tests only
+if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto');
+  idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});

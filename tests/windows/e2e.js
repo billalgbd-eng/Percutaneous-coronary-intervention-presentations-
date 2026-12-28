@@ -279,6 +279,47 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(merrs.length === 0, 'no errors in meeting mode', merrs.slice(0, 2).join(' | '));
   await mp.close();
 
+  // 12. One click each week: the meeting drive (year › month › week folders) → newest week → its Angio list + reports → decks built
+  const DRV = path.join(WORK, 'Drive'), wk = path.join(DRV, 'WJM 2026', 'December', '28th December'), ST = path.join(MW, 'Studies'), RP = path.join(MW, 'Reports');
+  cpdir(path.join(ST, 'Export 1'), path.join(DRV, 'WJM 2025', 'December', '29th December', 'Angio', 'Monday', 'Export 1'));      // older year
+  cpdir(path.join(ST, 'Export 2'), path.join(DRV, 'WJM 2026', 'December', '21st December', 'Angio', 'Monday', 'Export 2'));      // older week
+  fs.mkdirSync(path.join(DRV, 'WJM 2026', 'November', '30th November'), {recursive: true}); fs.writeFileSync(path.join(DRV, 'WJM 2026', 'November', '30th November', 'note.txt'), 'x');
+  fs.mkdirSync(path.join(DRV, 'PCI-Case-Deck'), {recursive: true}); fs.writeFileSync(path.join(DRV, 'PCI-Case-Deck', 'READ ME.txt'), 'app');
+  ['Export 1', 'Export 2'].forEach(e => cpdir(path.join(ST, e), path.join(wk, 'Angio', 'Monday 28th', e)));
+  ['Export 3', 'Export 4'].forEach(e => cpdir(path.join(ST, e), path.join(wk, 'Angio', 'Tuesday 29th', e)));
+  cpdir(RP, path.join(wk, 'Angio reports')); cpdir(path.join(ST, 'Export 1'), path.join(wk, 'EP implant', 'Monday', 'Export 1'));
+  fs.mkdirSync(path.join(wk, 'EP reports'), {recursive: true}); fs.copyFileSync(path.join(RP, 'Report E.pdf'), path.join(wk, 'EP reports', 'EP 1.pdf'));
+  const wp = await ctx.newPage(); const werrs = []; wp.on('pageerror', e => werrs.push(e.message)); wp.on('dialog', x => x.accept());
+  await wp.goto(URL_ + '#selftest', {timeout: 180000}); await wp.waitForTimeout(1500);
+  const pd = await wp.evaluate(() => ['WJM 2026/December/28th December', 'WJM 2026/December/7th December', 'WJM 2026/December/Week 4', 'WJM 2025', 'X/28.12.26', 'PCI-Case-Deck'].map(window.__pciTest.pathDate));
+  ok(pd.join() === '20261228,20261207,20261204,20250000,20261228,0', 'Meeting drive: dates read from folder names (28th December, Week 4, 28.12.26)', pd.join());
+  await wp.click('#meetingtab'); await wp.fill('#m-me', 'Testop'); await wp.check('#m-autobuild');
+  await wp.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'drv'; i.webkitdirectory = true; i.multiple = true; document.body.append(i); });
+  await wp.setInputFiles('#drv', DRV);
+  await wp.evaluate(() => {
+    window.__written = {};
+    const dir = (name, pre = '') => ({kind: 'directory', name, kids: new Map(), async *values() { yield* this.kids.values(); },
+      async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+      async getDirectoryHandle(n, o) { if (!this.kids.has(n)) { if (!o || !o.create) throw new DOMException('no', 'NotFoundError'); this.kids.set(n, dir(n, pre + name + '/')); } return this.kids.get(n); },
+      async getFileHandle(n, o) { const full = pre + name + '/' + n; if (!(o && o.create) && !(full in window.__written)) throw new DOMException('no', 'NotFoundError');
+        const chunks = []; return {createWritable: async () => ({write: async x => chunks.push(x), close: async () => { window.__written[full] = new Blob(chunks); }})}; }});
+    const root = dir('Drive');
+    for (const f of document.querySelector('#drv').files) { const parts = f.webkitRelativePath.split('/').slice(1); let d = root, pre = 'Drive/';
+      parts.slice(0, -1).forEach(n => { if (!d.kids.has(n)) d.kids.set(n, dir(n, pre)); d = d.kids.get(n); pre += n + '/'; }); d.kids.set(parts.at(-1), {kind: 'file', name: parts.at(-1), getFile: async () => f}); }
+    window.__pciTest.setMRoot(root); });
+  t = Date.now(); await wp.click('#m-week');
+  await wp.waitForFunction(() => /built|Couldn't|Not built|No reports/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
+  const wst = await wp.textContent('#m-status'), wweek = await wp.textContent('#m-weekname'), wlist = await wp.$eval('#m-list', s => s.options[s.selectedIndex].text);
+  ok(/28th December/.test(wweek) && /WJM 2026/.test(wweek) && /^Angio \+ Angio reports$/.test(wlist), 'Meeting drive: one click went to WJM 2026 › December › 28th December and chose Angio + Angio reports (not EP)', `${wweek} · ${wlist}`);
+  const wc = await wp.evaluate(() => window.__pciTest.MT.cases.map(c => c.how));
+  ok(wc.length === 4 && wc.join() === 'accession,hospital no.,name,date + time', 'Meeting drive: the 4 Angio studies (in day folders) paired with their reports', wc.join());
+  ok(/^Not built automatically/.test(wst), 'Meeting drive: not built automatically while a case is matched by date + time only (needs a check)', wst.slice(0, 90));
+  await wp.click('#m-build'); await wp.waitForFunction(() => /built|Couldn't/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
+  const ww = await wp.evaluate(() => Object.keys(window.__written)), wst2 = await wp.textContent('#m-status');
+  ok(/^4 built/.test(wst2) && ww.length === 5 && ww.every(n => /^Drive\/WJM 2026\/December\/28th December\/Meeting [\d-]+\//.test(n)), 'Meeting drive: after the check, Build all puts the decks in the week folder', `${wst2.slice(0, 90)} · ${Date.now() - t} ms · ${ww[0] || ''}`);
+  ok(werrs.length === 0, 'no errors with the meeting drive', werrs.slice(0, 2).join(' | '));
+  await wp.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');
