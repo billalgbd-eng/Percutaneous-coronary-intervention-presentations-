@@ -327,6 +327,23 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(werrs.length === 0, 'no errors with the meeting drive', werrs.slice(0, 2).join(' | '));
   await wp.close();
 
+  // 13. A real cath-lab report layout (synthetic copy): two-column metadata table, wrapped lines, bullet history, staff table, mm² superscripts
+  const rp = await ctx.newPage(); await rp.goto(URL_ + '#selftest', {timeout: 180000}); await rp.waitForTimeout(1000);
+  const rl = await rp.evaluate(async b64 => { const T = window.__pciTest, f = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'r.pdf', {type: 'application/pdf'});
+    const text = await T.reportText(f), fx = T.reportFacts(text); return {fx, items: T.parseReport(text).items.map(i => i.text), steps: T.stepsWanted(text)};
+  }, fs.readFileSync(path.join(FIX, 'report-layout', 'sample-report.pdf')).toString('base64'));
+  const hj = rl.fx.history.join(' | '), pj = rl.fx.conclusion.join(' | '), ij = rl.items.join(' | '), all = [hj, pj, ij].join(' | ');
+  ok(/^Staged PCI to a chronic total occlusion/.test(hj) && /71-year-old male admitted with anterior STEMI and treated with primary PCI to the proximal LAD; the angiogram at that time showed/.test(hj)
+    && /EF of 45%/.test(hj) && /Background: Type 2 diabetes mellitus on insulin; Chronic kidney disease stage 3; Hypertension\./.test(hj),
+    'Report layout: history slide = indication, history (wrapped lines joined), echo, past history bullets', hj.slice(0, 250));
+  ok(/^71-year-old male with recent anterior STEMI/.test(pj) && /Continue DAPT for 12 months/.test(pj) && /Cardiac rehabilitation referral/.test(pj),
+    'Report layout: plan slide = conclusions and recommendations', pj.slice(0, 200));
+  ok(/Gaia Second wire/.test(ij) && /6\.1 mm² in the mid RCA and 8\.4 mm²/.test(ij) && !/Omnipaque|mmHg|CVT|Interventional Cardiologist|Test copy|71-year-old|DAPT|Penicillin/.test(ij) && rl.steps >= 3,
+    'Report layout: run captions = procedure sentences only (no metadata, staff, radiation, history or plan); mm² kept', `${rl.items.length} items, steps ${rl.steps}`);
+  const lk = all.match(/ECHOTEST|Foxtrot|Testop|Otherdoc|Golf|Hotel|India Juliet|Kilo Lima|90000005|900101|1900|02\/01\/2026|CIN Risk|Mortality|Penicillin|BSA|AUC/i);
+  ok(!lk, 'Report layout: no name, number, date, staff, allergy or risk score on any slide text', lk ? lk[0] : '');
+  await rp.close();
+
   await ctx.close(); srv.close();
 })().catch(e => ok(false, 'test ran to the end', String(e && e.stack || e).slice(0, 400))).finally(() => {
   const txt = results.join('\n'); console.log(txt); fs.writeFileSync(path.join(__dirname, 'results.txt'), txt + '\n');
