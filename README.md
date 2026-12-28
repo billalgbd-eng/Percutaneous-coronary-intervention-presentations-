@@ -82,14 +82,14 @@ PowerPoint without a radiographer driving Synapse.
    * `00_Agenda.pptx`: click a case to open it; PowerPoint comes back to the agenda when it ends.
      Keep the folder together, because the links are relative.
    * `01_Acc-…pptx` and on, each with:
-     * the case summary from the report
+     * the clinical history from the report: presentation, background and risk factors, bloods, ECG, echo (checklist fields such as allergy, CIN risk and access are left out)
      * the baseline views
      * one run per procedure step the report describes (wiring, lesion preparation, stenting…), with
        that step's sentences
      * IVUS
      * the final views
      * the same projection before and after, side by side
-     * the report's conclusion
+     * outcome and plan (conclusion, complications, plan)
 
    A second press skips decks already made. After you change picks or a report, only that case is rebuilt.
 

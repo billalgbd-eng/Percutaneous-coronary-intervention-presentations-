@@ -34,7 +34,17 @@ CASES = [
 ]
 
 BODY = [
-    "Indication: NSTEMI with ongoing angina. Referred for angiography and PCI.",
+    "Allergies: NKDA",
+    "CIN risk: Low",
+    "Contrast reaction: None",
+    "Access: Right radial 6F",
+    "Attending: Dr Q Supervisor",
+    "Clinical history:",
+    "66-year-old male referred with NSTEMI after presenting with chest pain at rest.",
+    "Previous PCI to the RCA in 2021, defaulted on medication. Type 2 diabetes and hypertension.",
+    "Bloods: Hb 132 g/L, creatinine 88 umol/L, peak troponin 1450 ng/L.",
+    "ECG: Sinus rhythm with ST depression in V4 to V6.",
+    "Echo: LVEF 50% with anterior hypokinesia.",
     "Findings: Severe calcified stenosis of the proximal LAD. Moderate disease in the RCA.",
     "Procedure:",
     "The LAD was wired with a Sion Blue wire.",
@@ -42,7 +52,8 @@ BODY = [
     "A Xience 3.0 x 28 mm stent was deployed, followed by POT with a 3.5 mm NC balloon.",
     "Final angiography showed TIMI 3 flow with no dissection.",
     "Complications: None.",
-    "Conclusion: Successful PCI to the proximal LAD after IVL. Continue DAPT for 12 months.",
+    "Conclusion: Successful PCI to the proximal LAD after IVL.",
+    "Plan: Continue DAPT for 12 months. Staged PCI to the RCA if symptoms persist.",
 ]
 
 
@@ -103,14 +114,15 @@ def main(out):
         sur, giv = name.split("^")
         head = ["Cardiac catheterisation report", f"Patient name: {sur} {giv}", "DOB: 01/01/1900", f"Operator: {op}"]
         if i == 0:
-            head += [f"Accession number: {acc}", f"Mr {sur.title()} was seen on the ward before the procedure."]
+            head += [f"Accession number: {acc}"]
         elif i == 1:
             head += [f"Hospital number: {pid[:4]} {pid[4:]}"]
         elif i == 3:
             head += [f"Procedure date: {t0:%d/%m/%Y} {t0:%H:%M}"]
         lines = head if i in (0, 1) else [x for x in head if not x.startswith("Patient name")]   # 3: file name only; 4: date + time only
         fname = {0: "Report A.pdf", 1: "Report B.pdf", 2: f"{sur} {giv} cath report.pdf", 3: "Report D.pdf"}[i]
-        pdf(lines + BODY, out / "Reports" / fname)
+        body = [b.replace("66-year-old male referred", f"Mr {sur.title()} is a 66-year-old male referred") if i == 0 else b for b in BODY]
+        pdf(lines + body, out / "Reports" / fname)
         print(f"case {i + 1}: {n} series, report {fname}")
     pdf(["Cardiac catheterisation report", "Operator: Dr Z Elsewhere", "Procedure date: 01/02/2000 09:00"] + BODY,
         out / "Reports" / "Report E.pdf")

@@ -265,15 +265,22 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   for (const n of mw) { const u = Buffer.from(await mp.evaluate(async n => { const u = new Uint8Array(await window.__written[n].arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, n), 'base64');
     const z = await JSZip.loadAsync(u), sl = [];
     for (const f of Object.keys(z.files).filter(f => !z.files[f].dir && !/media\//.test(f))) { const x = await z.file(f).async('string');
-      const m = x.match(/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|Alphatest|9000000\d|9000 000|1900|Testop|Otherdoc/); if (m) mleak.push(`${n.split('/').pop()}:${m[0]}`);
+      const m = x.match(/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|Alphatest|9000000\d|9000 000|1900|Testop|Otherdoc|Supervisor/); if (m) mleak.push(`${n.split('/').pop()}:${m[0]}`);
       if (/00_Agenda/.test(n) && /slides\/_rels/.test(f)) links += (x.match(/Target="0[1-4]_[^"]+" TargetMode="External"/g) || []).length;
       const k = f.match(/^ppt\/slides\/slide(\d+)\.xml$/); if (k) sl[+k[1]] = (x.match(/<a:t>[^<]*/g) || []).map(y => y.slice(5)).join(' | '); }
     mslides[n.split('/').pop().slice(0, 2)] = sl; }
   ok(!mleak.length, 'Meeting: no patient name, hospital number, date of birth or operator name in any deck', mleak.slice(0, 4).join(', '));
   ok(links === 4, 'Meeting: the agenda links to each case deck (relative links: keep the folder together)', `links: ${links}`);
   const c2 = (mslides['02'] || []).filter(Boolean), has = (re, ph) => c2.some(v => re.test(v) && (!ph || v.includes(`| ${ph} |`)));
-  ok(has(/Accession ACC1002/) && has(/The case/) && has(/Sion/, 'Wiring') && has(/Shockwave/, 'Lesion prep') && has(/Xience/, 'Stenting') && has(/Before and after/) && has(/Conclusion \| OUTCOME/) && !has(/Indication:|Conclusion:/, 'Baseline'),
-    'Meeting: case deck = accession, summary, report steps on their runs, before/after side by side, conclusion', c2.map(v => v.split(' | ').slice(2, 4).join(' ')).join(' / ').slice(0, 300));
+  const ttl = c2.map(v => v.split(' | ')[2]), hi = ttl.indexOf('Clinical history'), hs = c2[hi] || '', runs = c2.filter(v => /\| (BASELINE|WIRING|LESION PREP|STENTING|IVUS|FINAL) \|/.test(v));
+  ok(hi === 1 && ['66-year-old male', 'NSTEMI', 'Previous PCI to the RCA in 2021', 'Type 2 diabetes', 'Bloods: Hb 132', 'troponin 1450', 'ECG: Sinus rhythm with ST depression', 'Echo: LVEF 50%'].every(w => hs.includes(w)) && !/NKDA|CIN risk|Contrast reaction|radial|Supervisor|Attending|Allerg/.test(hs),
+    'Meeting: first slide = clinical history with background, bloods, ECG and echo (checklist fields left out)', hs.split(' | ').slice(4).join(' | ').slice(0, 300));
+  ok(!runs.some(v => /66-year-old|troponin|LVEF|NKDA|radial|DAPT/.test(v)) && has(/Severe calcified stenosis/, 'Baseline') && has(/Sion/, 'Wiring') && has(/Shockwave/, 'Lesion prep') && has(/Xience/, 'Stenting'),
+    'Meeting: angiogram findings on the baseline runs, each procedure step on its run; history and plan kept off the runs');
+  ok(ttl.at(-2) === 'Before and after' && ttl.at(-1) === 'Outcome and plan' && /Continue DAPT for 12 months/.test(c2.at(-1)) && /Staged PCI/.test(c2.at(-1)),
+    'Meeting: deck order = title, history, angiogram, procedure, IVUS, final, before/after, then outcome and plan', ttl.join(' / '));
+  const h1 = ((mslides['01'] || []).filter(Boolean).find(v => v.includes('| Clinical history |')) || '');
+  ok(/The patient is a 66-year-old male/.test(h1) && !/Alphatest|ALPHATEST/i.test(h1), 'Meeting: a history sentence that names the patient is kept, with the name taken out', h1.split(' | ').slice(4, 5).join(''));
   await mp.click('#m-build'); await mp.waitForFunction(() => /already there/.test(document.querySelector('#m-status').textContent), null, {timeout: 300000});
   ok(/^0 built, 4 already there/.test(await mp.textContent('#m-status')), 'Meeting: Build all again keeps decks already made (resumable)', (await mp.textContent('#m-status')).slice(0, 80));
   ok(merrs.length === 0, 'no errors in meeting mode', merrs.slice(0, 2).join(' | '));

@@ -89,7 +89,7 @@ The day before: export, build, check
      28th December > Meeting 2026-12-29. Open each deck and check:
      [ ] The pre, procedure and post runs are there, and the cines play.
      [ ] No name, date of birth or hospital number appears on any slide.
-     [ ] The summary and conclusion match the case.
+     [ ] The clinical history (first slide) and the plan (last slide) match the case.
      To fix a wrong run choice: Pick runs (or tick "Yours" first for a colleague's
      case), change the runs, Back to meeting, Build all decks again. Only that case
      is rebuilt.

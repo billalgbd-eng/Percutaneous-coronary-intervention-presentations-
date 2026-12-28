@@ -4118,16 +4118,17 @@ const clauses = s => { const parts = s.split(/;\s+|,\s+(?=(?:followed by|and the
 const IDLINE = /^(?:patient(?:'s)?(?: full)? name|patient|name|surname|forenames?|dob|d\.o\.b\.?|date of birth|born|nhs(?: no\.?| number)?|chi(?: number)?|mrn|urn|hospital (?:no\.?|number|id)|hosp(?:ital)? id|pas(?: no\.?| number)?|address|post ?code|tel(?:ephone)?|phone|gp|referr(?:er|ing|ed by)(?: doctor| clinician| consultant)?|consultant|operators?|primary operator|assistant|ward|bed|age|sex|gender|accession(?: no\.?| number)?|(?:procedure |study )?date(?: of procedure)?)\b[^:#\n]{0,20}[:#]/i;   // report lines that carry identity: name, DOB, numbers, address, staff
 function parseReport(text) {     // lines → sentences, with the section heading each came from
   const items = [], skipped = []; let head = null, skip = false, grpSeq = 0;
-  const SKIPHEAD = /conclusion|summary|recommendation|plan|medication|discharge|impression|follow[- ]?up/i;
+  const SKIPHEAD = /conclusion|summary|recommendation|plan|medication|discharge|impression|follow[- ]?up|history|indication|presentation|background|bloods?|\blabs?\b|investigations|\becg\b|\becho|allerg|risk factors|access|consent|\bcin\b|contrast reaction|attending/i;
   const headPhase = l => /baseline|diagnostic|angiograph/i.test(l) ? 'pre' : /ivus|imaging/i.test(l) ? 'ivus' : /final|result/i.test(l) ? 'final' : null;
   for (let line of String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
     const digits = count(/[\d-]/g, line) / line.length;
     if (IDLINE.test(line)) continue;   // identifier lines never reach a slide
     if (/---|^page \d+|catheteri[sz]ation report/i.test(line) || (digits > .35 && !/[a-z]{4}/.test(line))) continue;      // table rows, page furniture, report header
-    const heading = line.length < 70 && !/[.;]$/.test(line) && (/:$/.test(line) || (/^[A-Z][A-Z\s&/]+$/.test(line) && /[A-Z]{5,}/.test(line)) || (/\b(findings|procedure|conclusions?|recommendations?|summary|indications?|history|impression|plan|medications?|complications?)\b/i.test(line) && line.split(' ').length <= 6));
+    const heading = line.length < 70 && !/[.;]$/.test(line) && (/:$/.test(line) || (/^[A-Z][A-Z\s&/]+$/.test(line) && /[A-Z]{5,}/.test(line)) || (/\b(findings|procedure|conclusions?|recommendations?|summary|indications?|history|impression|plan|medications?|complications?|bloods?|labs|investigations|ecg|echo\w*|allerg\w*|background|presentation|risk factors)\b/i.test(line) && line.split(' ').length <= 6));
     if (heading) { head = headPhase(line); skip = SKIPHEAD.test(line); continue; }
     const inl = line.match(/^([A-Za-z][A-Za-z ]{2,30}):\s*(.+)$/);     // "Conclusion: …", "Indication: …" on one line
-    if (inl && (SKIPHEAD.test(inl[1]) || /^(?:indications?|history|clinical (?:details|history|summary)|reason for \w+|presentation)$/i.test(inl[1].trim()))) { skipped.push(...splitSentences(inl[2]).map(t => ({text: t, head: null}))); continue; }
+    if (inl && (SKIPHEAD.test(inl[1]) || NOTRUN.test(inl[1]) || ['hist', 'pmh', 'labs', 'ecg', 'echo', 'conc'].includes(secOf(inl[1])))) { skipped.push(...splitSentences(inl[2]).map(t => ({text: t, head: null}))); continue; }
+    if (inl && secOf(inl[1]) !== 'junk') { skip = false; head = headPhase(inl[1]); }     // "Findings: …" after the history block starts a new section
     let forced = head; const m = line.match(/^(baseline|diagnostic|wiring|crossing|lesion prep(?:aration)?|vessel prep(?:aration)?|stenting|stent|ivus|oct|imaging|final|result)\s*[:\-–]\s*(.+)$/i);
     if (m) { forced = Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(m[1])) || head; line = m[2]; }
     for (const whole of splitSentences(line)) {
@@ -4902,7 +4903,10 @@ async function build() {
     t0.addText(s.deck_title, {x: M, y: 2.8, w: SW - 2 * M, h: 1.5, fontSize: 44, bold: true, color: FG, valign: 'top'});
     if (s.subtitle) t0.addText(s.subtitle, {x: M, y: 4.3, w: SW - 2 * M, h: .8, fontSize: 22, color: MUTE});
     const meta = MEET ? `Case ${MEET.n} of ${MEET.total}${MEET.acc ? ' · Accession ' + MEET.acc : ''}` : [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'});
-    if (s.summary.length) bullets(base('The case', 'Presentation'), s.summary, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
+    if (MEET && MEET.history && MEET.history.length) {     // clinical history, background, bloods, ECG, echo: the baseline before the angiogram
+      const sl = base('Clinical history', 'Presentation'), len = MEET.history.join(' ').length, fs = len < 450 ? 20 : len < 750 ? 17 : len < 1000 ? 15 : 13;
+      bullets(sl, MEET.history, M + .2, 1.3, SW - 2 * M - .4, SH - 2.0, fs); if (MEET.historyNotes) sl.addNotes(MEET.historyNotes); }
+    else if (s.summary.length) bullets(base('The case', 'Presentation'), s.summary, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
     for (const {c, map} of sequence()) {
       if (map) { await mapSlide(); continue; }
       const sl = s.slides[c.id], li = say(`${c.name}: ${c.kind === 'video' ? 'encoding…' : 'adding still'}`);
@@ -4928,7 +4932,7 @@ async function build() {
           sl.addText(`${k ? 'After' : 'Before'} · ${c.caption || ''}`, {x: M + k * (cw + .4), y: bot + .05, w: cw, h: .4, fontSize: 14, color: FG, align: 'center'});
           li.textContent = `Before/after: ${k ? 'after' : 'before'} done`; li.className = 'done'; }
         durs[n] = Math.max(1, Math.round(Math.max(enc[b4.id].secs, enc[af.id].secs) * 1000)); }
-      if (MEET.conclusion.length) bullets(base('Conclusion', 'Outcome'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
+      if (MEET.conclusion.length) bullets(base('Outcome and plan', 'Plan'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, MEET.conclusion.join(' ').length < 500 ? 22 : 18);
     }
     if (s.points.length) { const sl = base('Learning points', 'Take-home'), runs = [];
       s.points.forEach((p, k) => { runs.push({text: `${k + 1}.  ${p.point}`, options: {bold: true, fontSize: 21, color: FG, breakLine: true, paraSpaceBefore: 8}}); if (p.explanation) runs.push({text: p.explanation, options: {fontSize: 15, color: MUTE, indentLevel: 1, breakLine: true}}); });
@@ -5098,9 +5102,13 @@ function repDates(text) {          // procedure dates and times written in a rep
 const OPLINE = /^\s*(?:primary |first |second |main )?(?:operators?|consultant|performed by|interventionalists?|cardiologists?)\b[^:\n]{0,20}[:\-]\s*(.+)$/gim;
 const isMine = (text, me) => { const n = String(me || '').trim(); if (n.length < 2) return false;
   return [...String(text).matchAll(OPLINE)].some(m => word(n, m[1])); };
-function scrubReport(text, uid) {   // drop any line that holds this patient's name or number (and the usual identifier lines go later)
+function scrubReport(text, uid) {   // this patient's name becomes "the patient" (the sentence is kept); lines with their number go
   const p = PRIV.get(uid) || {}, pid = String(p.pid || '').replace(/[\s-]/g, ''), toks = nameToks(p.pname);
-  return String(text).split(/\r?\n/).filter(l => !(pid.length >= 4 && digitsJoined(l).toUpperCase().includes(pid.toUpperCase())) && !toks.some(t => word(t, l))).join('\n');
+  const alt = toks.map(reEsc).join('|'), caps = toks.flatMap(t => [t.toUpperCase(), t[0].toUpperCase() + t.slice(1).toLowerCase()]).map(reEsc).join('|');
+  const titled = alt && new RegExp(`\\b(?:mr|mrs|ms|miss|mstr|master|dr)\\.?\\s+(?:(?:${alt})\\b[\\s,]*)+`, 'gi'), bare = alt && new RegExp(`(^|[^A-Za-z0-9])(?:${caps})(?=[^A-Za-z0-9]|$)`, 'g');
+  return String(text).split(/\r?\n/).filter(l => !(pid.length >= 4 && digitsJoined(l).toUpperCase().includes(pid.toUpperCase())))
+    .map(l => !alt ? l : l.replace(titled, 'the patient ').replace(bare, '$1the patient').replace(/\bthe patient(?:[\s,]+the patient)+/gi, 'the patient')
+      .replace(/(^|[.!?]\s+)the patient/g, (m, a) => a + 'The patient').replace(/ {2,}/g, ' ').replace(/ ([.,;])/g, '$1')).join('\n');
 }
 function matchScore(st, rep, uniq) {      // how sure we are that this report belongs to this study, and why
   const p = PRIV.get(st.uid) || {}, hay = `${rep.name}\n${rep.text}`, flat = digitsJoined(hay), pid = String(p.pid || '').replace(/[\s-]/g, '');
@@ -5183,19 +5191,40 @@ $('#m-cases').addEventListener('change', e => { const tr = e.target.closest('tr[
   renderMeet(); });
 $('#m-cases').addEventListener('click', e => { const b = e.target.closest('.m-pick'); if (b && !MT.busy) meetPick(+b.closest('tr').dataset.i); });
 $('#m-me').addEventListener('input', e => { store.set('me', e.target.value.trim()); MT.cases.forEach(c => { if (!c.mineSet) c.mine = c.rep >= 0 && isMine(MT.reports[c.rep].text, e.target.value); }); renderMeet(); });
-function reportFacts(text) {      // the report's own words for the summary and conclusion slides, without identifier lines
-  const sec = {}, KEYS = [['ind', /indication|history|presentation|clinical (?:details|summary)|reason/i], ['find', /findings|diagnostic|baseline|angiogra/i],
-    ['proc', /procedure|intervention|pci\b/i], ['out', /outcome|result|complication/i], ['conc', /conclusion|summary|impression|recommendation|plan|follow[- ]?up/i]];
-  let head = null;
+// Report sections by their label: what goes on the history slide, the angiogram and procedure slides, the plan slide, and checklist fields left out
+const SEC = [['pmh', /past (?:medical |cardiac )?history|\bpmh\b|co-?morbidit|risk factors|cardiac history|previous (?:history|cardiac)/i],
+  ['hist', /clinical history|^history|presenting (?:complaint|history)|presentation|indications?|clinical (?:details|summary|information|background)|reason for (?:referral|procedure|admission)|background|case summary|referral|diagnosis|admission/i],
+  ['labs', /bloods?|\blabs?\b|laborator|investigations|biochem|haematology|renal function|\begfr\b|creatinine|haemoglobin|\bhb\b|troponin|lipids|hba1c/i],
+  ['ecg', /\becg\b|\bekg\b|electrocardiogra|rhythm strip/i], ['echo', /\becho|\btte\b|\btoe\b|\btee\b|lv function|lvef|ejection fraction|cardiac mri|ct coronary|ctca|myoview|stress test|perfusion/i],
+  ['find', /findings|diagnostic|baseline|angiogra|coronary anatomy|coronaries|dominance/i], ['proc', /procedure|intervention|\bpci\b|technique/i],
+  ['out', /outcome|result|complication/i], ['conc', /conclusion|summary|impression|recommendation|plan|follow[- ]?up|management|discharge/i]];
+const secOf = label => (SEC.find(([, re]) => re.test(String(label).trim())) || ['junk'])[0];
+const NOTRUN = /allerg|\bcin\b|contrast (?:reaction|allergy|nephropathy)|access|attending|consent|sedation|medications?|anticoag|premedication|weight|height|\bbmi\b|frailty|fasting/i;   // checklist fields: never on a slide
+const noDates = t => t.replace(/\b(?:on |dated? )?\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{1,2}(?:st|nd|rd|th)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4}\b/gi, '').replace(/\s{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').trim();
+function reportFacts(text) {      // the report's own words for the history and plan slides, without identifier lines or checklist fields
+  const sec = {}; let head = null, age = null, sex = null;
+  const add = (k, t) => (sec[k] = sec[k] || []).push(...splitSentences(noDates(t)).filter(x => x.length > 3 && !idRisk(x)));
   for (let line of String(text).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
-    if (IDLINE.test(line) || OPLINE.test(line) || /^page \d+|catheteri[sz]ation report/i.test(line)) { OPLINE.lastIndex = 0; continue; } OPLINE.lastIndex = 0;
-    const h = line.match(/^([A-Za-z][A-Za-z /&]{2,40})\s*:\s*(.*)$/);
-    if (h && KEYS.some(([, re]) => re.test(h[1]))) { head = KEYS.find(([, re]) => re.test(h[1]))[0]; line = h[2]; if (!line) continue; }
-    else if (line.length < 50 && !/[.;]$/.test(line) && KEYS.some(([, re]) => re.test(line))) { head = KEYS.find(([, re]) => re.test(line))[0]; continue; }
-    if (head) (sec[head] = sec[head] || []).push(...splitSentences(line).filter(s => !idRisk(s)));
+    const ag = line.match(/^age\b[^:#\n]{0,10}[:#]\s*(\d{1,3})\b/i), sx = line.match(/^(?:sex|gender)\b[^:#\n]{0,10}[:#]\s*(m|f|male|female|man|woman)\b/i);
+    if (ag && +ag[1] < 90) age = +ag[1]; if (sx) sex = /^(m|male|man)$/i.test(sx[1]) ? 'male' : 'female';
+    if (IDLINE.test(line) || /^page \d+|catheteri[sz]ation report/i.test(line)) continue;
+    OPLINE.lastIndex = 0; if (OPLINE.test(line)) { OPLINE.lastIndex = 0; continue; } OPLINE.lastIndex = 0;
+    const lab = line.match(/^([A-Za-z][A-Za-z0-9 /&()'-]{1,40}?)\s*:\s*(.*)$/);
+    if (lab && lab[1].split(/\s+/).length <= 5) { const k = NOTRUN.test(lab[1]) ? 'junk' : secOf(lab[1]);
+      if (!lab[2]) { head = k; continue; }
+      if (k === 'junk') { if (!head) head = 'junk'; continue; }
+      head = k; add(k, lab[2]); continue; }
+    if (line.length < 50 && !/[.;,]$/.test(line) && line.split(/\s+/).length <= 5 && (secOf(line) !== 'junk' || /^[A-Z][A-Z\s&/]+$/.test(line))) { head = NOTRUN.test(line) ? 'junk' : secOf(line); continue; }
+    if (head && head !== 'junk') add(head, line); else if (!head) add('pre', line);
   }
-  const first = (k, n = 1) => (sec[k] || []).slice(0, n).join(' ').slice(0, 220);
-  return {presentation: first('ind', 2), anatomy: first('find', 2), strategy: first('proc'), outcome: first('out'), conclusion: (sec.conc || sec.out || []).slice(0, 5)};
+  const get = k => sec[k] || [], cut = (a, n) => { const out = []; let len = 0; for (const x of a) { if (len + x.length > n) break; out.push(x); len += x.length; } return out; };
+  let hist = get('hist').length ? get('hist') : get('pre').filter(x => !NOTRUN.test(x));
+  if (age && !/\b\d{1,3}[- ]?(?:year|yr|y\/?o)/i.test(hist.join(' '))) hist = [`${age}-year-old${sex ? ' ' + sex : ''}.`, ...hist];
+  const line = (lab, k) => get(k).length ? [`${lab}: ${get(k).join(' ').replace(/^(?:ecg|echo|bloods?)\s*[:\-]?\s*/i, '')}`.slice(0, 260)] : [];
+  const history = [...cut(hist, 650), ...(get('pmh').length ? [`Background: ${get('pmh').join(' ')}`.slice(0, 260)] : []), ...line('Bloods', 'labs'), ...line('ECG', 'ecg'), ...line('Echo', 'echo')];
+  const plan = [...get('out').filter(x => !/^none\.?$/i.test(x)).slice(0, 3), ...get('conc')].filter((x, i, a) => a.indexOf(x) === i).slice(0, 7);
+  return {history, historyNotes: [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' '), presentation: hist.slice(0, 2).join(' ').slice(0, 300),
+    anatomy: get('find').slice(0, 2).join(' ').slice(0, 220), strategy: get('proc').slice(0, 1).join(' '), outcome: get('out').slice(0, 1).join(' '), conclusion: plan};
 }
 function stepsWanted(text) {      // how many procedure steps the report describes → how many working-view runs to show
   const items = parseReport(text).items, sc = (k, t) => count(STRONG[k], t);
@@ -5210,7 +5239,7 @@ async function loadCase(i, n, total) {   // reset, read one study with its repor
   kase = Object.fromEntries(FIELDS.map(k => [k, ''])); Object.assign(kase, {title: t.title, subtitle: t.subtitle, report: text, date: s.when != null ? new Date(s.when).toISOString().slice(0, 10) : '',
     presentation: f.presentation, anatomy: f.anatomy, strategy: f.strategy, outcome: f.outcome});
   FIELDS.forEach(k => $('#f-' + k).value = kase[k] || ''); syncReport();
-  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, midWant: stepsWanted(text)};
+  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, history: f.history, historyNotes: f.historyNotes, midWant: stepsWanted(text)};
   await addFiles(s.files);
   if (c.picks) clips.forEach(x => { const p = c.picks[x.fkey]; if (p) Object.assign(x, p); else if (x.src === 'dicom') x.skip = true; });
   moved = false; match(); Object.keys(assign).forEach(id => assign[id] = assign[id].filter(t => idRisk(t) ? (left.push(t), false) : true)); moved = true;

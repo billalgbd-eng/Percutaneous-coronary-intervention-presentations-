@@ -12,22 +12,33 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
 5 0 obj
-<< /Length 950 >>
+<< /Length 1632 >>
 stream
 BT /F1 10 Tf
 1 0 0 1 50 800 Tm (Cardiac catheterisation report) Tj
 1 0 0 1 50 785 Tm (DOB: 01/01/1900) Tj
 1 0 0 1 50 770 Tm (Operator: Dr A Testop) Tj
 1 0 0 1 50 755 Tm (Procedure date: 05/01/2000 14:00) Tj
-1 0 0 1 50 740 Tm (Indication: NSTEMI with ongoing angina. Referred for angiography and PCI.) Tj
-1 0 0 1 50 725 Tm (Findings: Severe calcified stenosis of the proximal LAD. Moderate disease in the RCA.) Tj
-1 0 0 1 50 710 Tm (Procedure:) Tj
-1 0 0 1 50 695 Tm (The LAD was wired with a Sion Blue wire.) Tj
-1 0 0 1 50 680 Tm (Pre-dilatation with a 2.5 mm NC balloon. Shockwave IVL 3.0 mm, 60 pulses.) Tj
-1 0 0 1 50 665 Tm (A Xience 3.0 x 28 mm stent was deployed, followed by POT with a 3.5 mm NC balloon.) Tj
-1 0 0 1 50 650 Tm (Final angiography showed TIMI 3 flow with no dissection.) Tj
-1 0 0 1 50 635 Tm (Complications: None.) Tj
-1 0 0 1 50 620 Tm (Conclusion: Successful PCI to the proximal LAD after IVL. Continue DAPT for 12 months.) Tj
+1 0 0 1 50 740 Tm (Allergies: NKDA) Tj
+1 0 0 1 50 725 Tm (CIN risk: Low) Tj
+1 0 0 1 50 710 Tm (Contrast reaction: None) Tj
+1 0 0 1 50 695 Tm (Access: Right radial 6F) Tj
+1 0 0 1 50 680 Tm (Attending: Dr Q Supervisor) Tj
+1 0 0 1 50 665 Tm (Clinical history:) Tj
+1 0 0 1 50 650 Tm (66-year-old male referred with NSTEMI after presenting with chest pain at rest.) Tj
+1 0 0 1 50 635 Tm (Previous PCI to the RCA in 2021, defaulted on medication. Type 2 diabetes and hypertension.) Tj
+1 0 0 1 50 620 Tm (Bloods: Hb 132 g/L, creatinine 88 umol/L, peak troponin 1450 ng/L.) Tj
+1 0 0 1 50 605 Tm (ECG: Sinus rhythm with ST depression in V4 to V6.) Tj
+1 0 0 1 50 590 Tm (Echo: LVEF 50% with anterior hypokinesia.) Tj
+1 0 0 1 50 575 Tm (Findings: Severe calcified stenosis of the proximal LAD. Moderate disease in the RCA.) Tj
+1 0 0 1 50 560 Tm (Procedure:) Tj
+1 0 0 1 50 545 Tm (The LAD was wired with a Sion Blue wire.) Tj
+1 0 0 1 50 530 Tm (Pre-dilatation with a 2.5 mm NC balloon. Shockwave IVL 3.0 mm, 60 pulses.) Tj
+1 0 0 1 50 515 Tm (A Xience 3.0 x 28 mm stent was deployed, followed by POT with a 3.5 mm NC balloon.) Tj
+1 0 0 1 50 500 Tm (Final angiography showed TIMI 3 flow with no dissection.) Tj
+1 0 0 1 50 485 Tm (Complications: None.) Tj
+1 0 0 1 50 470 Tm (Conclusion: Successful PCI to the proximal LAD after IVL.) Tj
+1 0 0 1 50 455 Tm (Plan: Continue DAPT for 12 months. Staged PCI to the RCA if symptoms persist.) Tj
 ET
 endstream
 endobj
@@ -42,5 +53,5 @@ xref
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-1339
+2022
 %%EOF
