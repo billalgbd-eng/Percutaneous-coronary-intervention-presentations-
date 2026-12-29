@@ -4814,27 +4814,41 @@ function renderDeck() {
 /* ---------- export: H.264 via WebCodecs, PptxGenJS, autoplay timing ---------- */
 const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.42001f'];
 const even = x => Math.max(2, Math.round(x / 2) * 2);
+async function lumOf(c, i) {      // mean brightness of one frame (64 × 64 sample)
+  const cv = new OffscreenCanvas(64, 64), g = cv.getContext('2d', {willReadFrequently: true}); paint(g, await frameOf(c, i), 64, 64);
+  const d = g.getImageData(0, 0, 64, 64).data; let t = 0, k = 0; for (let j = 0; j < d.length; j += 4) if (d[j] > 2) { t += d[j]; k++; } return k ? t / k : 0;
+}
+async function darkLead(c, fps) {  // frames at the start of a run that are dark while the X-ray auto-brightness settles: skip them (at most 1 s)
+  if (c.kind !== 'video' || c.n < fps * 1.5 || c.isIvus || phaseKey(c) === 'ivus' || (c.dcm && c.dcm.spp === 3)) return 0;
+  const ref = (await Promise.all([.35, .5, .65].map(f => lumOf(c, Math.floor(c.n * f))))).sort((a, b) => a - b)[1];
+  for (let i = 0; i < Math.min(fps, Math.floor(c.n / 4)); i++) if (await lumOf(c, i) >= ref * .88) return i;
+  return Math.min(fps, Math.floor(c.n / 4));
+}
 async function encode(c, onp) {
   if (typeof VideoEncoder === 'undefined') throw new Error('this browser has no video encoder; use a current Chrome, Edge or Safari');
-  const s = Math.min(1, 1024 / c.h), W = even(c.w * s), H = even(c.h * s), fps = Math.round(c.fps) || 15;
-  let codec = null;
-  for (const k of CODECS) { try { if ((await VideoEncoder.isConfigSupported({codec: k, width: W, height: H, bitrate: 6e6, framerate: fps})).supported) { codec = k; break; } } catch {} }
-  if (!codec) throw new Error('this browser cannot encode H.264 video');
-  const muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory'});
-  let fail = null;
-  const enc = new VideoEncoder({output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => { fail = e; }});
-  enc.configure({codec, width: W, height: H, bitrate: 6e6, framerate: fps, avc: {format: 'avc'}});
-  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d');
-  for (let i = 0; i < c.n; i++) {
+  const s = Math.min(1, 1024 / c.h), W = even(c.w * s), H = even(c.h * s), fps = Math.round(c.fps) || 15, rate = Math.round(Math.min(10e6, Math.max(6e6, W * H * fps * 1.5)));
+  let cfg = null;      // the software encoder first: hardware encoders (Edge on Windows) start each clip soft and dark, then catch up
+  for (const hw of ['prefer-software', 'no-preference']) { for (const k of CODECS) { const t = {codec: k, width: W, height: H, bitrate: rate, framerate: fps, hardwareAcceleration: hw, latencyMode: 'quality', avc: {format: 'avc'}};
+    try { if ((await VideoEncoder.isConfigSupported(t)).supported) { cfg = t; break; } } catch {} } if (cfg) break; }
+  if (!cfg) throw new Error('this browser cannot encode H.264 video');
+  const muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory', firstTimestampBehavior: 'offset'});
+  const lead = await darkLead(c, fps), n = c.n - lead, warm = Math.min(fps, n);   // warm-up: the first second goes through the encoder once and is thrown away
+  let fail = null, seen = 0, cfgMeta = null;
+  const enc = new VideoEncoder({output: (ch, meta) => { if (meta && meta.decoderConfig) cfgMeta = meta;
+      if (seen++ < warm) return; muxer.addVideoChunk(ch, meta && meta.decoderConfig ? meta : cfgMeta); cfgMeta = null; }, error: e => { fail = e; }});
+  enc.configure(cfg);
+  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d'), dt = 1e6 / fps;
+  for (let j = 0; j < warm + n; j++) {
     if (fail) throw fail;
+    const i = lead + (j < warm ? j : j - warm), real = j >= warm, k = j - warm;
     paint(g, await frameOf(c, i), W, H);
-    const fr = new VideoFrame(cv, {timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps)});
-    enc.encode(fr, {keyFrame: i % (fps * 2) === 0}); fr.close();
+    const fr = new VideoFrame(cv, {timestamp: Math.round(j * dt), duration: Math.round(dt)});
+    enc.encode(fr, {keyFrame: j === 0 || (real && k % (fps * 2) === 0)}); fr.close();
     while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
-    if (i % 5 === 0) onp(i / c.n);
+    if (real && k % 5 === 0) onp(k / n);
   }
-  await enc.flush(); enc.close(); muxer.finalize();
-  return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: c.n / fps};
+  await enc.flush(); enc.close(); if (fail) throw fail; muxer.finalize();
+  return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: n / fps, lead};
 }
 async function still(c, i, maxH = 1080) {
   const s = Math.min(1, maxH / c.h), cv = document.createElement('canvas'); cv.width = even(c.w * s); cv.height = even(c.h * s);
