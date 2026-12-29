@@ -226,6 +226,8 @@ evidence that fit the case, an MDT report and a plain-English patient leaflet.
   On 20 held-out studies it found 41% of expert lesions and none of 5 left main lesions, and its unconfirmed score did not track the experts. See `tests/heart-team/VALIDATION.md`.
   Reports stay locked until every lesion is confirmed and the cardiologist ticks that every segment was checked.
 - The optional second reading by Claude has not been validated.
+- **MDT page:** lists what is still missing, records who was present, how the team met and what matters to the patient, and shows discussion points for the case.
+  The points paraphrase Bakhshi H et al., JACC Adv 2026;5(12):103428 (expert review). They never change the ESC classes or headline.
 - **Learning:** each finished case adjusts how readily each segment is suggested, and the "How well it reads" page compares methods and views. The networks themselves are not retrained.
 - The score arithmetic reproduces two published worked examples: 54.5 (Sianos 2005, Figure 5) and 48.5 (Serruys 2009, Figure 1).
   The total of 17 in Sianos 2005, Figure 6 does not match its own line items, so it is not used.

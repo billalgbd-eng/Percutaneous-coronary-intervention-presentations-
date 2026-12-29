@@ -70,4 +70,13 @@ t('every combination gives an answer, a class for every quoted statement, and ne
     if (r.lead === 'pci' && pres === 'ccs') assert.notStrictEqual(r.pos.pci.cls, '—');
     if (r.lead === 'cabg') assert.notStrictEqual(r.pos.cabg.cls, '—'); }
   console.log('    ' + k + ' combinations'); });
+t('discussion points match the patient and never touch the ESC result', () => {
+  const m = (p, a) => GL.mdt(P(p), A({lad: true, ...a})), T = (p, a) => m(p, a).map(x => x.title), txt = (p, a) => JSON.stringify(m(p, a));
+  assert.deepStrictEqual(T({pres: 'shock'}, {}), ['Cardiogenic shock']); assert.deepStrictEqual(m({}, {n: 0, lm: false}), []);
+  assert(T({dm: 'oral'}, {n: 2}).includes('Diabetes')); assert(!T({dm: 'none'}, {n: 2}).includes('Diabetes'));
+  assert.match(txt({priorCabg: true}, {}), /Establish first/); assert.match(txt({priorCabg: true, lima: 'yes'}, {}), /generally preferred to repeat surgery/); assert.match(txt({priorCabg: true, lima: 'no'}, {}), /Class IIa, B/);
+  assert(!/heart pump routinely|Hybrid/.test(txt({surgeon: 'inoperable'}, {n: 1, lm: false, complexPci: false}))); assert(!T({surgeon: 'inoperable'}, {n: 3}).some(x => /Hybrid|surgery is chosen/.test(x)));
+  assert(T({surgeon: 'inoperable', pciFull: 'no'}, {}).includes('Neither procedure may suit')); assert(T({age: 80}, {}).includes('Older or frail patient')); assert(T({tavi: true}, {}).includes('TAVI planned')); assert.match(txt({txp: true}, {lm: true}), /exception/); assert(!/exception/.test(txt({txp: true}, {lm: false})));
+  assert(!/planned LIMA/.test(txt({pres: 'stemi'}, {lad: false, prox: false}))); assert.match(txt({pres: 'stemi'}, {}), /planned LIMA/);
+  for (const extra of [{tavi: true}, {txp: true}, {lima: 'no'}]) assert.deepStrictEqual(go(extra, {}), go({}, {})); });
 console.log(n + ' tests passed');

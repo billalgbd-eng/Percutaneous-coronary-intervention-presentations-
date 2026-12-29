@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC, VENDOR, OUT = ROOT / "app" / "heart-team", ROOT / "app" / "vendor", ROOT / "dist" / "heart-team"
 AI, NETS = ROOT / "build" / "heart-team-ai", ("ort", "wasm", "anat", "sten")
-VERSION = "2.0"
+VERSION = "2.1"
 CSP = ("default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; "
        "media-src blob:; worker-src blob:; connect-src {connect}; {extra}form-action 'none'; base-uri 'none'")
 

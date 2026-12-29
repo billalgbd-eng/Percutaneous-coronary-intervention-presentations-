@@ -57,6 +57,7 @@ const GL = (() => {
     revived: ['REVIVED-BCIS2, LVEF ≤35%, PCI vs medical therapy (n=700)','Perera D et al. N Engl J Med 2022;387:1351-60','Death or heart-failure admission not reduced by PCI at 3.4 years (HR 0.99, 0.78–1.27).'],
     ischemia: ['ISCHEMIA and ISCHEMIA-EXTEND, stable disease, no left main','Maron DJ et al. N Engl J Med 2020;382:1395-407; Hochman JS et al. Circulation 2023;147:8-19','No significant difference in the primary endpoint to 5 years. At 7 years cardiovascular death was 2.2% lower with an invasive start (HR 0.78, 0.63–0.96), all-cause death was not different.'],
     renovate: ['RENOVATE-COMPLEX-PCI, imaging-guided PCI','Lee JM et al. N Engl J Med 2023;388:1668-79','Cardiac death, target-vessel MI or revascularization 7.7% imaging vs 12.3% angiography (HR 0.64, 0.45–0.89).'],
+    ivuschip: ['IVUS-CHIP, IVUS-guided complex high-risk PCI (n=2020)','Diletti R et al. N Engl J Med 2026;394:2200-11; as quoted in Bakhshi 2026, after the 2024 guideline','Target-vessel failure 13.9% IVUS vs 11.1% angiography at 19 months (HR 1.25, 0.97–1.60). Stent thrombosis 0.5% vs 1.5% (HR 0.33, 0.12–0.90).'],
     october: ['OCTOBER, OCT-guided bifurcation PCI','Holm NR et al. N Engl J Med 2023;389:1477-87','2-year major events 10.1% OCT vs 14.1% angiography (HR 0.70, 0.50–0.98).']};
 
   const n = x => x === '' || x == null || !isFinite(+x) ? null : +x;
@@ -187,7 +188,7 @@ const GL = (() => {
     if (inop) set('cabg','—','Not an option: inoperable.');
     if (p.graft === 'no' && !inop) flag('The surgeon reports poor targets or conduits. A Class I label for CABG assumes graftable vessels.', 'stop');
     set('med','—', acs ? 'Alone only if anatomy or risk rules out revascularization, or the patient declines.' : lowEF ? 'A legitimate alternative to weigh explicitly (Class I, C to choose carefully between them).' : prognostic ? 'Alone gives up a survival or MI benefit seen with revascularization. Still needed alongside either procedure.' : 'Reasonable first line. Revascularization here is for symptoms, not survival.');
-    if (pos.pci && pos.pci.cls !== '—') { add('dapt'); if (p.hbr) add('hbr'); if (a.lm || a.complexPci) { add('img'); ev.add('renovate'); ev.add('october'); } }
+    if (pos.pci && pos.pci.cls !== '—') { add('dapt'); if (p.hbr) add('hbr'); if (a.lm || a.complexPci) { add('img'); ev.add('renovate'); ev.add('october'); ev.add('ivuschip'); } }
 
     // overall position. It only restates which option the statements above support.
     const c = pos.cabg?.cls, q = pos.pci?.cls, ok = x => x && x !== '—';
@@ -205,10 +206,37 @@ const GL = (() => {
       return {lead, headline, provisional: stops > 0 || !a.confirmed, pos, factors: f, flags, risk, crcl: cc, statements: [...ids].map(i => ({id: i, opt: S[i][0], cls: S[i][1], lvl: S[i][2], src: S[i][3], text: S[i][4]})), evidence: [...ev].map(i => ({id: i, name: T[i][0], ref: T[i][1], text: T[i][2]}))};
     }
   }
+  /* Heart Team discussion points, in our own words, from Bakhshi H et al. JACC Adv 2026;5(12):103428 (expert review, ACC interventional and surgical councils).
+     Prompts only: they never change the ESC classes or the headline above. */
+  function mdt(p, a) {
+    const o = [], add = (title, ...t) => o.push({title, points: t}), ef = n(p.ef), low = ef != null && ef <= 35, dm = p.dm && p.dm !== 'none', cc = crcl(p), age = n(p.age), cfs = n(p.cfs);
+    const any = a.lm || a.n > 0, mvd = a.n >= 2, R = surgicalRisk(p).level, inop = R === 'inoperable', lad = a.lad || a.prox;
+    if (p.pres === 'shock') { add('Cardiogenic shock', 'Open the culprit artery now. Routine non-culprit PCI in the same procedure is not advised.', 'Mechanical support is an individual decision. In DanGer Shock (infarct-related shock) a microaxial pump lowered 180-day mortality from 58.5% to 45.8%, with more bleeding, limb ischaemia and kidney injury.'); return o; }
+    if (!any) return o;
+    if (p.pres === 'stemi') add('Remaining disease after STEMI', 'Complete revascularization lowered cardiovascular death or MI in COMPLETE (7.8% vs 10.5%).', ...(lad ? ['If the culprit was not the LAD and the LAD disease is proximal or complex, discuss culprit PCI followed by a planned LIMA-to-LAD graft (conventional or minimally invasive). This rests on observational data.', 'Staged surgery needs a plan for P2Y12 inhibitor washout, stent thrombosis risk and recovery of the ventricle. An interval of a few weeks is usual; the best interval is not known.'] : []));
+    if (p.pres === 'nste' && (a.lm || mvd)) add('NSTEMI with multivessel disease', 'In the SWEDEHEART registry (n=57,097) mortality was higher after PCI than CABG (OR 1.67), most clearly under 70, with left main disease or with poor LV function. This is observational: sicker patients may have been steered to PCI.', 'Set the cost of waiting for surgery against that possible benefit.');
+    if (dm && mvd) add('Diabetes', 'The review points to CABG with a LIMA-to-LAD graft. PCI is for patients who are poor surgical candidates.');
+    if (low) add('Poor LV function', 'Surgery is favoured if the patient is fit for it.', 'Do not let a viability scan decide on its own: viability did not predict who benefited in STICH or REVIVED-BCIS2. Use it selectively, when the anatomy or clinical picture is uncertain.');
+    if (a.diffuse) add('Diffuse disease', 'The review leans to CABG, but also lists diffuse disease as a reason surgery can fail for lack of targets. Ask the surgeon to name the target for each graft.');
+    if (a.complexPci && !a.lm) add('Bifurcation, long lesion or occlusion', 'Either CABG or PCI may suit. Ask the operator to state the PCI plan and the chance of complete revascularization.');
+    if (p.dialysis || (cc != null && cc < 60)) add(p.dialysis ? 'Dialysis' : 'Kidney disease', p.dialysis ? 'Evidence conflicts. One large US registry favoured CABG for survival; a national inpatient study found more in-hospital death and bleeding with it. Five-year survival is about 25% whichever is chosen, so the patient’s goals weigh heavily.' : 'A registry in chronic kidney disease found no clear difference in death between CABG, PCI and medicines. Individualise.', 'Avoid harvesting the radial artery: it may be needed for dialysis access.');
+    if (p.hbr || p.oac) add('Bleeding risk', 'If PCI: radial access, and agree the shortest safe antiplatelet course before the procedure.', ...(p.oac ? ['With an anticoagulant: usually 1–4 weeks of triple therapy, then clopidogrel plus a DOAC.'] : []), 'If surgery: ask about off-pump or minimally invasive options.');
+    if ((age != null && age >= 75) || (cfs != null && cfs >= 5)) add('Older or frail patient', 'Discuss frailty, cognition, function, life expectancy and goals, not only the arteries.', ...(p.pres === 'nste' ? ['SENIOR-RITA (NSTEMI, age 75 or over): an invasive approach did not lower cardiovascular death or MI overall, though non-fatal MI alone was lower (HR 0.75). Let symptoms lead.'] : ['High-quality evidence in this group is limited.']));
+    if (p.priorCabg) add('Previous CABG', p.lima === 'yes' ? 'The LIMA-to-LAD graft is open: PCI is generally preferred to repeat surgery.' : p.lima === 'no' ? 'No open LIMA-to-LAD graft: the review quotes ESC as saying repeat CABG should be considered (Class IIa, B).' : 'Establish first whether the LIMA-to-LAD graft is open. The choice turns on it.', 'If stable, optimise medicines first. Revascularize for refractory ischaemia or high risk.', 'Vein graft or native vessel PCI: older observational data favoured the native vessel, but the randomized PROCTOR trial had better 1-year results with vein graft PCI.');
+    if (p.tavi) add('TAVI planned', 'Avoid routine PCI. Select proximal, severe or pressure-positive disease. NOTION-3 favoured PCI for such lesions, with more bleeding.', 'Timing: in PRO-TAVI, deferring PCI was non-inferior at 1 year (24% vs 26%), with less major bleeding (6.2% vs 14.8%).', 'If disease is highly complex and surgical risk acceptable, discuss surgical valve replacement with CABG.', 'The review cites the 2021 ESC/EACTS valve guideline. Check the 2025 edition.');
+    if (p.txp) add('Transplant candidate', 'Routine revascularization of stable disease without symptoms is not advised.', ...(a.lm ? ['Unprotected left main stenosis over 50% is the exception: revascularization is recommended.'] : []), 'Agree timing and antiplatelet therapy with the transplant team. No large randomized trials exist.');
+    if (lad && (mvd || a.lm) && !inop) add('Hybrid option', 'Consider a minimally invasive LIMA-to-LAD graft plus stents elsewhere, if the other vessels suit PCI and the patient can take dual antiplatelet therapy.', ...(p.dapt || p.hbr || p.oac ? ['This patient’s bleeding or tablet-taking concerns count against the stent part.'] : []), 'Evidence is mostly observational.');
+    if ((a.lm || mvd) && !inop) add('If surgery is chosen', 'Record the conduit plan. LIMA to LAD is the priority (over 90% open at 10 years). Radial or right mammary grafts are about 85–90% open at 10 years, vein grafts about 50%.', ...(dm || p.copd ? ['Using both mammary arteries raises the risk of sternal infection in this patient (diabetes or lung disease).'] : []));
+    if (a.complexPci || a.lm || low) add('If PCI is chosen', 'Imaging guidance has a Class I ESC recommendation for complex lesions, but trials conflict: IVUS-CHIP (2026) found no reduction in target-vessel failure (13.9% vs 11.1%, P=0.08).', 'Do not use a heart pump routinely if the patient is stable. In CHIP-BCIS3 cardiovascular death was higher with one (26.7% vs 14.5%).');
+    if (inop && (p.pciFull === 'no' || p.pref === 'med') || (p.graft === 'no' && p.pciFull === 'no')) add('Neither procedure may suit', 'Say so plainly. Optimise medicines, and involve the palliative care team if symptoms stay uncontrolled.');
+    add('For every patient', 'Record the patient’s goals, beliefs and home circumstances, and give an aid such as the leaflet.', 'Fairness check: women and some ethnic groups are offered revascularization or arterial grafts less often. Would the plan be the same for any patient with these findings?');
+    return o;
+  }
   const REFS = ['Vrints C, et al. 2024 ESC Guidelines for the management of chronic coronary syndromes (endorsed by EACTS). Eur Heart J 2024;45:3415-3537.',
     'Byrne RA, et al. 2023 ESC Guidelines for the management of acute coronary syndromes. Eur Heart J 2023;44:3720-3826.',
     'Sianos G, et al. The SYNTAX Score: an angiographic tool grading the complexity of coronary artery disease. EuroIntervention 2005;1:219-227.',
-    'Serruys PW, et al. Assessment of the SYNTAX score in the Syntax study. EuroIntervention 2009;5:50-56.'];
-  return {S, T, REFS, REVIEWED, NAMES, assess, crcl, surgicalRisk};
+    'Serruys PW, et al. Assessment of the SYNTAX score in the Syntax study. EuroIntervention 2009;5:50-56.',
+    'Bakhshi H, et al. Practical management of multivessel coronary artery disease. JACC Adv 2026;5(12):103428. Used for the discussion points only.'];
+  return {S, T, REFS, REVIEWED, NAMES, mdt, assess, crcl, surgicalRisk};
 })();
 if (typeof module !== 'undefined') module.exports = GL;
