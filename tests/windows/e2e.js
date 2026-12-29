@@ -323,7 +323,7 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(/^Not built automatically/.test(wst), 'Meeting drive: not built automatically while a case is matched by date + time only (needs a check)', wst.slice(0, 90));
   await wp.click('#m-build'); await wp.waitForFunction(() => /built|Couldn't/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
   const ww = await wp.evaluate(() => Object.keys(window.__written)), wst2 = await wp.textContent('#m-status');
-  ok(/^4 built/.test(wst2) && ww.length === 5 && ww.every(n => /^Drive\/WJM 2026\/December\/28th December\/Meeting [\d-]+\//.test(n)), 'Meeting drive: after the check, Build all puts the decks in the week folder', `${wst2.slice(0, 90)} · ${Date.now() - t} ms · ${ww[0] || ''}`);
+  ok(/^4 built/.test(wst2) && /Saved in Drive › WJM 2026 › December › 28th December › Meeting [\d-]+: open 00_Agenda/.test(wst2) && ww.length === 5 && ww.every(n => /^Drive\/WJM 2026\/December\/28th December\/Meeting [\d-]+\//.test(n)), 'Meeting drive: after the check, Build all puts the decks in the week folder', `${wst2.slice(0, 90)} · ${Date.now() - t} ms · ${ww[0] || ''}`);
   ok(werrs.length === 0, 'no errors with the meeting drive', werrs.slice(0, 2).join(' | '));
   await wp.close();
 

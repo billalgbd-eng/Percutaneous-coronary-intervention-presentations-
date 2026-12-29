@@ -2157,7 +2157,9 @@ async function meetBuild(parent) {
     }
     if (done.length) { const li = say('Agenda deck…'); await agenda(out, date, done); li.textContent = 'Agenda deck: 00_Agenda.pptx'; li.className = 'done'; }
     const mins = Math.round((Date.now() - t0) / 6e4), mineAuto = done.filter(i => MT.cases[i].mine && !MT.cases[i].picks).length;
-    mSay(`${ok} built${skipped ? `, ${skipped} already there` : ''}${failed ? `, ${failed} failed (see the list)` : ''} in ${mins < 1 ? 'under a minute' : mins + ' min'}. ${out ? `Open "Meeting ${date}" and start with 00_Agenda.pptx` : 'Saved to your downloads folder'}.${mineAuto ? ` ${mineAuto} of your cases used automatic picks: press Pick runs, then Build all again to replace just those.` : ''}`, failed > 0);
+    const where = out ? (parent === MT.week && MT.weekPath ? MT.weekPath.split('/').join(' › ') : parent.name) : '';
+    if (out) say(`Saved in: ${where} › Meeting ${date}`, 'done');
+    mSay(`${ok} built${skipped ? `, ${skipped} already there` : ''}${failed ? `, ${failed} failed (see the list)` : ''} in ${mins < 1 ? 'under a minute' : mins + ' min'}. ${out ? `Saved in ${where} › Meeting ${date}: open 00_Agenda.pptx there (or search the drive for 00_Agenda)` : 'Saved to your Downloads folder: move the decks into one folder together'}.${mineAuto ? ` ${mineAuto} of your cases used automatic picks: press Pick runs, then Build all again to replace just those.` : ''}`, failed > 0);
   } catch (e) { mSay(`Couldn't build the meeting: ${e.message || e}`, true); }
   finally { MT.busy = false; saveDir = null; MEET = null; show('meeting'); renderMeet(); }
 }
