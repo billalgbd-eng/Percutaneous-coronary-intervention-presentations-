@@ -2063,7 +2063,7 @@ function renderMeet() {
     <td><select class="m-rep" aria-label="Report for case ${i + 1}"><option value="-1">— no report —</option>${MT.reports.map((r, j) => `<option value="${j}" ${c.rep === j ? 'selected' : ''}>${esc(repLabel(r, j))}</option>`).join('')}</select>
       <div class="${c.rep < 0 ? 'bad' : c.check ? 'warn' : 'ok'}">${c.rep < 0 ? 'not found: choose it' : c.manual ? 'chosen by you' : `matched by ${esc(c.how)}${c.check ? ': check' : ''}`}</div></td>
     <td><input type="checkbox" class="m-mine" ${c.mine ? 'checked' : ''} aria-label="Your case ${i + 1}"></td>
-    <td>${c.mine ? `<button class="btn sm m-pick">${c.picks ? 'Change picks' : 'Pick runs'}</button>` : 'automatic'}${c.picks ? ' ✓' : ''}</td><td class="m-st">${esc(c.status)}</td></tr>`; }).join('')}</tbody></table>`;
+    <td><button class="btn sm${c.mine && !c.picks ? ' primary' : ''} m-pick" title="See every run of this case and choose the ones for the slides">${c.picks ? 'Change picks' : 'Pick runs'}</button>${c.picks ? ' ✓ chosen' : ' <span class="note">automatic</span>'}</td><td class="m-st">${esc(c.status)}</td></tr>`; }).join('')}</tbody></table>`;
   $('#m-build').disabled = MT.busy || !MT.cases.some(c => c.include); $('#m-profile').disabled = MT.busy || !MT.profile.length;
 }
 $('#m-cases').addEventListener('change', e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const c = MT.cases[+tr.dataset.i];

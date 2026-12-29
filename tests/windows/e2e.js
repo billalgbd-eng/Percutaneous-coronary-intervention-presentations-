@@ -252,6 +252,8 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(mc.map(x => x[1]).join() === 'true,false,false,true', 'Meeting: your cases found from the operator line', mc.map(x => x[1]).join());
   const mtext = await mp.evaluate(() => document.body.innerText);
   ok(!/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|9000000|9000 000|1900|Alphatest/i.test(mtext) && /ACC1001/.test(mtext), 'Meeting: the case list shows accession numbers only (no names, numbers or report file names)');
+  const npick = await mp.$$eval('#m-cases .m-pick', b => b.length), ncase = await mp.$$eval('#m-cases tr[data-i]', r => r.length);
+  ok(npick === ncase && ncase === 4, 'Meeting: every case has Pick runs (not only your own)', `${npick} buttons, ${ncase} cases`);
   await mp.click('tr[data-i="0"] .m-pick'); await mp.waitForSelector('#m-back:not([hidden])', {timeout: 120000});
   const mt = await mp.$$eval('#pickgrid .tile', ts => ts.map(x => [x.querySelector('span').textContent, x.getAttribute('aria-pressed') === 'true']));
   const fl = mt.find(([n]) => /09:12/.test(n));
