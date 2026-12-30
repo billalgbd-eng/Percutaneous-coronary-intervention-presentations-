@@ -749,7 +749,9 @@ async function addFiles(list) {
     renderClips();
     if (!c.err) await refreshThumb(c);
   }
-  if (tally.dicom) { tally.picked = autoPick(); pickSeen = step === 'clips'; }
+  if (tally.dicom) { const vr = clips.filter(c => c.src === 'dicom' && !c.err && c.vis === undefined);
+    for (const [k, c] of vr.entries()) { if (k % 4 === 0) $('#filestatus').textContent = `Looking at the runs (${k + 1} of ${vr.length})…`; try { c.vis = await visionOf(c); } catch { c.vis = null; } }
+    tally.picked = autoPick(); snapProposal(); pickSeen = step === 'clips'; }
   if (!pending && usable().some(c => c.num != null)) $('#sortby').value = 'name';
   else if (!pending && tally.dicom) $('#sortby').value = 'time';
   if (pending) applyPending(); else sortClips();
@@ -1056,6 +1058,53 @@ const projKey = c => { const a = String(c.caption || '').match(/\b(LAO|RAO|AP)\b
 const lum = img => { const cv = document.createElement('canvas'); cv.width = cv.height = 24; const g = cv.getContext('2d'); g.drawImage(img, 0, 0, 24, 24);
   const d = g.getImageData(3, 3, 18, 18).data, v = []; for (let k = 0; k < d.length; k += 4) v.push((d[k] + d[k + 1] + d[k + 2]) / 3);
   v.sort((a, b) => a - b); return {mean: v.reduce((a, b) => a + b, 0) / v.length, dark: v[Math.floor(v.length * .1)]}; };
+/* ---------- vision, stage 1: what each run shows, measured from its own frames ----------
+   Ten frames per run, each shrunk to 192 × 192. Dark thin structures stand out from a blurred copy of the frame.
+   Contrast fills the vessels in some frames and not others; devices (catheter, wire, balloon, stent markers) stay
+   dark in every frame. Only the twelve numbers below are kept, never the picture. */
+const VS = 192, VISNAMES = ['fill', 'injection', 'washout', 'static', 'thick', 'thin', 'markers', 'moving', 'motion', 'noise', 'bright', 'peak'];
+function boxBlur(a, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), w = 2 * r + 1, cl = v => v < 0 ? 0 : v > VS - 1 ? VS - 1 : v;
+  for (let y = 0; y < VS; y++) { const row = y * VS; let s = 0; for (let x = -r; x <= r; x++) s += a[row + cl(x)];
+    for (let x = 0; x < VS; x++) { t[row + x] = s / w; s += a[row + cl(x + r + 1)] - a[row + cl(x - r)]; } }
+  for (let x = 0; x < VS; x++) { let s = 0; for (let y = -r; y <= r; y++) s += t[cl(y) * VS + x];
+    for (let y = 0; y < VS; y++) { o[y * VS + x] = s / w; s += t[cl(y + r + 1) * VS + x] - t[cl(y - r) * VS + x]; } }
+  return o;
+}
+async function greyOf(c, i) { const cv = new OffscreenCanvas(VS, VS), g = cv.getContext('2d', {willReadFrequently: true}); paint(g, await frameOf(c, i), VS, VS);
+  const d = g.getImageData(0, 0, VS, VS).data, a = new Float32Array(VS * VS); for (let k = 0; k < a.length; k++) a[k] = (d[4 * k] + d[4 * k + 1] + d[4 * k + 2]) / 3; return a; }
+async function visionOf(c) {
+  if (c.kind !== 'video' || c.isIvus || c.n < 8 || (c.dcm && c.dcm.spp === 3)) return null;
+  const fr = []; for (const f of [.04, .15, .25, .35, .45, .55, .65, .75, .85, .96]) fr.push(await greyOf(c, Math.min(c.n - 1, Math.floor(f * c.n))));
+  const valid = new Uint8Array(VS * VS); let nv = 0;     // leave out the blacked-out boxes and the edge
+  for (let k = 0; k < valid.length; k++) { const x = k % VS, y = (k / VS) | 0; if (x > 3 && y > 3 && x < VS - 4 && y < VS - 4 && fr[0][k] > 4 && fr[4][k] > 4) { valid[k] = 1; nv++; } }
+  if (nv < 500) return null;
+  let mean = 0; for (const a of fr) for (let k = 0; k < a.length; k++) if (valid[k]) mean += a[k]; mean /= nv * fr.length;
+  const T = Math.max(5, mean * .07), K = fr.length, cntV = new Uint8Array(VS * VS), cntS = new Uint8Array(VS * VS), cntD = new Uint8Array(VS * VS), first = new Uint8Array(VS * VS), fills = []; let motion = 0, noise = 0;
+  fr.forEach((a, j) => { const b = boxBlur(a, 5), b1 = boxBlur(a, 1); let f = 0;
+    for (let k = 0; k < a.length; k++) { if (!valid[k]) continue; const d = b[k] - a[k];
+      if (d > T) { f++; cntV[k]++; } if (d > 1.8 * T) { cntS[k]++; if (!j) first[k] = 1; } if (d > 3 * T) cntD[k]++; noise += Math.abs(a[k] - b1[k]); if (j) motion += Math.abs(a[k] - fr[j - 1][k]); }
+    fills.push(f / nv); });
+  const S = new Uint8Array(VS * VS); let sA = 0, dyn = 0;
+  for (let k = 0; k < S.length; k++) { if (first[k] && cntS[k] >= Math.ceil(K * .8)) { S[k] = 1; sA++; } else if (cntV[k] >= 2) dyn++; }   // there before the contrast and still there: a device
+  let thick = 0;       // dense and wide: an inflated balloon, a stent being deployed
+  for (let y = 1; y < VS - 1; y++) for (let x = 1; x < VS - 1; x++) { const k = y * VS + x; if (S[k] && S[k - 1] && S[k + 1] && S[k - VS] && S[k + VS]) thick++; }
+  const seen = new Uint8Array(VS * VS); let dots = 0;       // small dense dots that stay put: balloon / stent markers
+  const D = cntD.map(n => n >= Math.ceil(K * .8) ? 1 : 0);
+  for (let k = 0; k < D.length; k++) if (D[k] && !seen[k]) { const st = [k]; seen[k] = 1; let n = 0, x0 = VS, x1 = 0, y0 = VS, y1 = 0;
+    while (st.length) { const q0 = st.pop(), x = q0 % VS, y = (q0 / VS) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [q0 - 1, q0 + 1, q0 - VS, q0 + VS]) if (q >= 0 && q < D.length && D[q] && !seen[q]) { seen[q] = 1; st.push(q); } }
+    if (n >= 3 && n <= 25 && x1 - x0 <= 5 && y1 - y0 <= 5) dots++; }
+  const pk = fills.indexOf(Math.max(...fills)), mx = fills[pk], mn = Math.min(...fills), cl = v => Math.max(0, Math.min(1.5, v));
+  return [mx * 8, (mx - mn) * 10, mx ? fills[K - 1] / mx : 0, sA / nv * 25, thick / nv * 120, (sA - thick) / nv * 30, dots / 4,
+    dyn / nv * 6, motion / (nv * (K - 1)) / Math.max(1, mean) * 12, noise / (nv * K) / Math.max(1, mean) * 12, mean / 255, pk / (K - 1)].map(v => Math.round(cl(v) * 1000) / 1000);
+}
+function visPhase(v) {     // a first guess from the picture alone, before any learning
+  if (!v) return ''; const [, inj, , , thick, thin] = v;      // kept deliberately cautious: the learning from your picks does the fine work
+  if (thick > .3 && inj < .25) return 'Lesion prep';           // a dense, wide device held still with little contrast: a balloon up
+  if (thin > .15 && thick < .1 && inj < .05) return 'Wiring';  // only a thin line, no contrast
+  return '';
+}
 const caseRuns = () => clips.filter(c => !c.err && c.src === 'dicom' && !(c.kind === 'video' && c.n < 8)).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
 function runFeatures(all) {
   const n = all.length, keys = all.map(projKey), cnt = {}, L = x => Math.log1p(Math.max(0, x)); keys.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
@@ -1074,9 +1123,37 @@ function fitLR(X, y) {           // logistic regression, class-balanced, lightly
     for (let k = 0; k < d; k++) w[k] -= .8 * (g[k] / W + (k ? .02 * w[k] : 0)); }
   return w;
 }
+/* ---------- vision, stage 2: learning the stages from your corrections ----------
+   Each run you review gives its numbers (sequence, angles repeated, timing, and the twelve picture numbers) and the
+   stage you left it on. A small model learns stage from numbers; it is tested on your own cases held out, and used
+   only when it beats what the app proposed before. Numbers only: no pictures, captions, angles or names. */
+const PH = PHASES.map(([k]) => k), phIdx = c => PH.indexOf(phaseKey(c)), ZV = new Array(VISNAMES.length + 1).fill(0);
+const featV = r => r.f.concat(r.v ? [...r.v, 1] : ZV);       // picture numbers, and whether the run had any
+function snapProposal() { caseRuns().forEach(c => c.prop = {keep: !c.skip, ph: phIdx(c)}); }   // what the app offered, before you change it
+function fitSoftmax(X, y, C, it = 500) {
+  const d = X[0].length, W = Array.from({length: C}, () => new Float64Array(d)), cnt = new Array(C).fill(0); y.forEach(c => cnt[c]++);
+  const cw = cnt.map(n => n ? y.length / (C * n) : 0);
+  for (let t = 0; t < it; t++) { const G = Array.from({length: C}, () => new Float64Array(d)); let Wt = 0;
+    for (let i = 0; i < X.length; i++) { const x = X[i], z = W.map(w => { let s = 0; for (let k = 0; k < d; k++) s += w[k] * x[k]; return s; }), m = Math.max(...z),
+        e = z.map(v => Math.exp(v - m)), S = e.reduce((a, b) => a + b, 0), sw = cw[y[i]]; Wt += sw;
+      for (let c = 0; c < C; c++) { const g = sw * (e[c] / S - (c === y[i] ? 1 : 0)); if (g) for (let k = 0; k < d; k++) G[c][k] += g * x[k]; } }
+    for (let c = 0; c < C; c++) for (let k = 0; k < d; k++) W[c][k] -= .8 * (G[c][k] / Wt + (k ? .01 * W[c][k] : 0)); }
+  return W;
+}
+const predSoftmax = (W, x, skip = -1) => { let b = -Infinity, bi = 0; W.forEach((w, c) => { if (c === skip) return; let s = 0; for (let k = 0; k < x.length; k++) s += w[k] * x[k]; if (s > b) { b = s; bi = c; } }); return bi; };
+function phaseEval(log) {
+  const cases = log.filter(e => e.vv && e.runs.some(r => r.ph >= 0)).slice(-60), rows = es => es.flatMap(e => e.runs.filter(r => r.ph >= 0));
+  if (cases.length < 3) return {n: cases.length};
+  const folds = Math.min(5, cases.length); let hit = 0, rule = 0, tot = 0;
+  for (let k = 0; k < folds; k++) { const tr = rows(cases.filter((_, i) => i % folds !== k)); if (!tr.length) continue;
+    const W = fitSoftmax(tr.map(featV), tr.map(r => r.ph), PH.length);
+    rows(cases.filter((_, i) => i % folds === k)).forEach(r => { tot++; if (predSoftmax(W, featV(r)) === r.ph) hit++; if (r.pp === r.ph) rule++; }); }
+  const all = rows(cases), learned = tot ? hit / tot : 0, ruleA = tot ? rule / tot : 0;
+  return {n: cases.length, runs: tot, learned, rule: ruleA, use: learned > ruleA + .03, W: fitSoftmax(all.map(featV), all.map(r => r.ph), PH.length)};
+}
 const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
-function learnedPick(F, train) {     // top-K runs by the model trained on these cases; K = how many you usually keep
-  const X = train.flatMap(e => e.runs.map(r => r.f)), y = train.flatMap(e => e.runs.map(r => r.kept)), w = fitLR(X, y);
+function learnedPick(F, train, fx = r => r.f) {     // top-K runs by the model trained on these cases; K = how many you usually keep
+  const X = train.flatMap(e => e.runs.map(fx)), y = train.flatMap(e => e.runs.map(r => r.kept)), w = fitLR(X, y);
   const K = Math.max(1, Math.min(F.length, median(train.map(e => e.runs.filter(r => r.kept).length))));
   const sc = F.map((x, i) => [x.reduce((a, v, k) => a + v * w[k], 0), i]).sort((a, b) => b[0] - a[0]);
   return new Set(sc.slice(0, K).map(([, i]) => i));
@@ -1085,23 +1162,27 @@ const agree = (pick, kept) => { const both = pick.filter((p, i) => p && kept[i])
   return {caught: nk ? both / nk : 1, used: np ? both / np : 1}; };
 let learner = null;
 function evalLearner() {           // held-out test on your own reviewed cases
-  const log = (store.get('picklog') || []).filter(e => e.runs && e.runs[0] && e.runs[0].f.length >= 18)
+  let log = (store.get('picklog') || []).filter(e => e.runs && e.runs[0] && e.runs[0].f.length >= 18)
     .map(e => ({...e, runs: e.runs.map(r => ({...r, f: r.f.length < 20 ? [...r.f, 0, 0] : r.f}))}));   // older entries: no fluoro/field yet
   if (!log.length) return (learner = {n: 0});
+  const all = log, logV = all.filter(e => e.vv), fx = logV.length >= 3 ? featV : (r => r.f); log = logV.length >= 3 ? logV : all;   // with the picture numbers once there are 3 cases that have them
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const rule = log.map(e => agree(e.runs.map(r => r.rule), e.runs.map(r => r.kept)));
-  const out = {n: log.length, rule: {caught: mean(rule.map(r => r.caught)), used: mean(rule.map(r => r.used))}, log};
-  if (log.length >= 3) { const lr = log.map((e, i) => { const s = learnedPick(e.runs.map(r => r.f), log.filter((_, j) => j !== i)); return agree(e.runs.map((_, k) => s.has(k)), e.runs.map(r => r.kept)); });
+  const out = {n: log.length, rule: {caught: mean(rule.map(r => r.caught)), used: mean(rule.map(r => r.used))}, log, fx, phase: phaseEval(all)};
+  if (log.length >= 3) { const lr = log.map((e, i) => { const s = learnedPick(e.runs.map(fx), log.filter((_, j) => j !== i), fx); return agree(e.runs.map((_, k) => s.has(k)), e.runs.map(r => r.kept)); });
     out.learned = {caught: mean(lr.map(r => r.caught)), used: mean(lr.map(r => r.used))};
     const f1 = a => 2 * a.caught * a.used / Math.max(1e-9, a.caught + a.used); out.use = f1(out.learned) > f1(out.rule) + .02; }
   return (learner = out);
 }
 let pickSeen = false, caseId = null;
 function logPicks() {               // after a build from runs you looked at: remember what you kept
-  const all = caseRuns(); if (!pickSeen || all.length < 4 || !all.some(c => 'rulePick' in c)) return;
+  const all = caseRuns(); if (!pickSeen || all.length < 4 || !all.some(c => 'rulePick' in c)) return null;
   const F = runFeatures(all), log = (store.get('picklog') || []).filter(e => e.id !== caseId);
-  log.push({id: caseId, runs: all.map((c, i) => ({f: F[i], kept: c.skip ? 0 : 1, rule: c.rulePick ? 1 : 0}))});
+  const runs = all.map((c, i) => ({f: F[i], v: c.vis || null, kept: c.skip ? 0 : 1, rule: c.rulePick ? 1 : 0, ph: c.skip ? -1 : phIdx(c), pk: c.prop ? +c.prop.keep : null, pp: c.prop ? c.prop.ph : null}));
+  log.push({id: caseId, vv: 1, runs});
   store.set('picklog', log.slice(-200)); evalLearner(); renderLearn();
+  const pr = runs.filter(r => r.pk != null);       // how often the app's offer was already what you wanted: kept or dropped alike, and on the same stage
+  return {a: pr.filter(r => r.pk === r.kept && (!r.kept || r.pp === r.ph)).length, n: pr.length};
 }
 const pct = x => Math.round(x * 100) + '%';
 function renderLearn() {
@@ -1110,7 +1191,9 @@ function renderLearn() {
   const now = all.length ? `This case: ${L.use ? 'learned' : 'rule'} picked ${auto.length}, you keep ${kept.length}, ${both} in common. ` : '';
   const hist = !L.n ? 'No reviewed cases yet. Tick "check the picked runs", fix the picks and build: each case you review teaches it and tests it.'
     : `Your ${L.n} reviewed case${L.n > 1 ? 's' : ''}: the rule caught ${pct(L.rule.caught)} of the runs you kept (${pct(L.rule.used)} of its picks you used).` +
-      (L.learned ? ` Learned from you, tested on each case held out: caught ${pct(L.learned.caught)} (${pct(L.learned.used)} used). ${L.use ? 'Using learned picks.' : 'Not better yet: using the rule.'}` : ` Learning starts after 3 cases.`);
+      (L.learned ? ` Learned from you, tested on each case held out: caught ${pct(L.learned.caught)} (${pct(L.learned.used)} used). ${L.use ? 'Using learned picks.' : 'Not better yet: using the rule.'}` : ` Learning starts after 3 cases.`) +
+      (L.phase && L.phase.n >= 3 ? ` Stages (Baseline, Wiring, Lesion prep, Stenting, Final) on ${L.phase.runs} runs held out: learned ${pct(L.phase.learned)} right, the app's offer ${pct(L.phase.rule)}. ${L.phase.use ? 'Using learned stages.' : 'Not better yet.'}`
+        : L.phase && L.phase.n ? ` Stage learning starts after 3 cases (${L.phase.n} so far).` : '');
   el.textContent = now + hist;
 }
 function autoPick(cap = 12) {
@@ -1121,15 +1204,20 @@ function autoPick(cap = 12) {
   seen.clear(); let f = ang.length; while (f > b && !seen.has(projKey(ang[f - 1]))) seen.add(projKey(ang[--f]));
   if (f - b < 1 && ang.length > 2) { b = Math.min(b, Math.ceil(ang.length / 3)); f = Math.max(b, ang.length - Math.ceil(ang.length / 3)); }
   const even = (arr, k) => arr.length <= k ? arr : Array.from({length: k}, (_, i) => arr[Math.round(i * (arr.length - 1) / Math.max(1, k - 1))]);
-  const want = MEET && MEET.midWant, pre = even(ang.slice(0, b), MEET ? 6 : 4), fin = even(ang.slice(f), MEET ? 4 : 3), mid = ang.slice(b, f).filter((c, i, a) => i === a.length - 1 || projKey(a[i + 1]) !== projKey(c));
-  if (want && mid.length < want) { const extra = ang.slice(b, f).filter(c => !mid.includes(c)); mid.push(...even(extra, want - mid.length)); mid.sort((x, y) => (x.mtime || 0) - (y.mtime || 0)); }   // one working view, several steps: show each step
-  const keepMid = even(mid, want || Math.max(2, cap - pre.length - fin.length - Math.min(ivus.length, 2))), keepIv = even(ivus, 2);
+  const qual = c => c.vis ? c.vis[1] + .5 * c.vis[0] : (c.contrast || 0), dev = c => c.vis ? c.vis[4] + c.vis[6] + .5 * c.vis[5] + .3 * c.vis[1] : 0;
+  const byTime = a => a.sort((x, y) => (x.mtime || 0) - (y.mtime || 0)), best = (arr, k, sc) => arr.length <= k ? arr : byTime([...arr].sort((x, y) => sc(y) - sc(x)).slice(0, k));
+  const diag = a => { const ok = a.filter(c => !c.vis || c.vis[1] > .06 || c.vis[0] > .15); return ok.length ? ok : a; };   // a view with no contrast in it is not a diagnostic run
+  const want = MEET && MEET.midWant, pre = best(diag(ang.slice(0, b)), MEET ? 6 : 4, qual), fin = best(diag(ang.slice(f)), MEET ? 4 : 3, qual), mid = ang.slice(b, f).filter((c, i, a) => i === a.length - 1 || projKey(a[i + 1]) !== projKey(c));
+  if (want && mid.length < want) { const extra = ang.slice(b, f).filter(c => !mid.includes(c)); mid.push(...best(extra, want - mid.length, dev)); byTime(mid); }   // one working view, several steps: the runs that show a device
+  const keepMid = best(mid, want || Math.max(2, cap - pre.length - fin.length - Math.min(ivus.length, 2)), dev), keepIv = even(ivus, 2);
   const keep = new Set([...pre, ...keepMid, ...fin, ...keepIv]);
   all.forEach(c => { const i = ang.indexOf(c); c.role = c.isIvus ? 'ivus' : i < 0 ? 'mid' : i < b ? 'pre' : i >= f ? 'final' : 'mid';
-    if (!c.userPhase) c.phase = {pre: 'Baseline', final: 'Final', ivus: 'IVUS', mid: ''}[c.role]; });
+    c.visPhase = c.role === 'mid' ? visPhase(c.vis) : ''; if (!c.userPhase) c.phase = {pre: 'Baseline', final: 'Final', ivus: 'IVUS', mid: c.visPhase}[c.role]; });
   all.forEach(c => c.rulePick = keep.has(c)); caseId = 'k' + Date.now();
-  const L = learner || evalLearner();
-  if (L.use) { const s = learnedPick(runFeatures(all), L.log); all.forEach((c, i) => { c.auto = s.has(i); c.skip = !c.auto; }); return s.size; }
+  const L = learner || evalLearner(), F = runFeatures(all), rows = all.map((c, i) => ({f: F[i], v: c.vis || null})), ivI = PH.indexOf('ivus');
+  if (L.phase && L.phase.use) all.forEach((c, i) => { if (c.userPhase || c.isIvus) return;    // learned stage for every run; IVUS is known from the file
+    const k = PH[predSoftmax(L.phase.W, featV(rows[i]), ivI)]; c.mlPhase = PHASES.find(([x]) => x === k)[1]; c.phase = c.mlPhase; c.role = k === 'pre' || k === 'final' ? k : 'mid'; });
+  if (L.use) { const s = learnedPick(rows.map(L.fx || (r => r.f)), L.log, L.fx); all.forEach((c, i) => { c.auto = s.has(i); c.skip = !c.auto; }); return s.size; }
   all.forEach(c => { c.auto = keep.has(c) || (all.length <= cap && !c.burned && !want); if (all.length > cap || c.burned || want) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
   return keep.size;
 }
@@ -1141,13 +1229,14 @@ function roleMatch(items, cs) {      // report sentence → baseline / procedure
     const best = Object.keys(s).sort((a, b) => s[b] - s[a])[0]; return s[best] > 0 ? best : null; };
   let last = 'pre'; const order = ['pre', 'mid', 'ivus', 'final'];
   items.forEach(it => { let k = key(it) || last; if (order.indexOf(k) < order.indexOf(last) && k !== 'ivus' && last !== 'ivus') k = last;   // the report runs forwards
-    last = k; groups[k].push(it.text); });
+    last = k; groups[k].push(it); });
   const runs = Object.fromEntries(order.map(k => [k, cs.filter(c => (c.role || 'mid') === k)]));
   const near = {pre: ['mid', 'final', 'ivus'], mid: ['pre', 'final', 'ivus'], ivus: ['mid', 'final', 'pre'], final: ['mid', 'ivus', 'pre']};
   for (const k of order) { const g = groups[k]; if (!g.length) continue; const rs = runs[k].length ? runs[k] : runs[near[k].find(x => runs[x].length)] || cs;
-    g.forEach((t, j) => assign[rs[Math.min(rs.length - 1, Math.floor(j * rs.length / g.length))].id].push(t)); }
-  cs.filter(c => c.role === 'mid' && !c.userPhase).forEach(c => { const t = (assign[c.id] || []).join(' '), s = ['wire', 'prep', 'stent'].map(k => count(STRONG[k], t));
-    const m = Math.max(...s); c.phase = m ? ['Wiring', 'Lesion prep', 'Stenting'][s.indexOf(m)] : 'Procedure'; });
+    const at = k === 'mid' && rs.length > 1 && rs.some(phaseKey) ? align(g, rs) : g.map(() => -1);
+    g.forEach((it, j) => assign[rs[at[j] >= 0 ? at[j] : Math.min(rs.length - 1, Math.floor(j * rs.length / g.length))].id].push(it.text)); }
+  cs.filter(c => c.role === 'mid' && !c.userPhase && !c.mlPhase).forEach(c => { const t = (assign[c.id] || []).join(' '), s = ['wire', 'prep', 'stent'].map(k => count(STRONG[k], t));
+    const m = Math.max(...s); c.phase = m ? ['Wiring', 'Lesion prep', 'Stenting'][s.indexOf(m)] : c.visPhase || 'Procedure'; });
   return 'roles';
 }
 function match() {            // monotonic alignment: report order follows clip order; headings, cues and vessels pick the clip
@@ -2126,7 +2215,8 @@ async function loadCase(i, n, total) {   // reset, read one study with its repor
     presentation: f.presentation, anatomy: f.anatomy, strategy: f.strategy, outcome: f.outcome});
   FIELDS.forEach(k => $('#f-' + k).value = kase[k] || ''); syncReport();
   MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, history: f.history, historyNotes: f.historyNotes, midWant: stepsWanted(text)};
-  await addFiles(s.files);
+  await addFiles(s.files); caseId = c.logId || (c.logId = caseId);
+  moved = false; match(); snapProposal();
   if (c.picks) clips.forEach(x => { const p = c.picks[x.fkey]; if (p) Object.assign(x, p); else if (x.src === 'dicom') x.skip = true; });
   moved = false; match(); Object.keys(assign).forEach(id => assign[id] = assign[id].filter(t => idRisk(t) ? (left.push(t), false) : true)); moved = true;
   renderClips(); renderDeck();
@@ -2142,8 +2232,10 @@ async function meetPick(i) {
 }
 $('#m-backbtn').onclick = () => { const i = mPicking; if (i < 0) return show('meeting');
   const c = MT.cases[i]; c.picks = Object.fromEntries(clips.filter(x => x.src === 'dicom' && x.fkey).map(x => [x.fkey, {skip: !!x.skip, phase: x.phase, caption: x.caption, userPhase: x.userPhase}]));
-  c.stale = true; c.status = c.status ? 'picks changed: will rebuild' : ''; pickSeen = true; logPicks();       // your picks also teach the automatic picker
-  mPicking = -1; $('#m-back').hidden = true; clips = []; renderClips(); show('meeting'); renderMeet(); mSay(`Picks saved for case ${i + 1}.`); };
+  c.stale = true; c.status = c.status ? 'picks changed: will rebuild' : ''; pickSeen = true; const ag = logPicks();       // your picks also teach the automatic picker
+  if (ag && ag.n) c.agree = ag; const wk = MT.cases.filter(x => x.agree).reduce((t, x) => ({a: t.a + x.agree.a, n: t.n + x.agree.n}), {a: 0, n: 0});
+  mPicking = -1; $('#m-back').hidden = true; clips = []; renderClips(); show('meeting'); renderMeet();
+  mSay(`Picks saved for case ${i + 1}.${ag && ag.n ? ` The picker agreed with you on ${ag.a} of ${ag.n} runs${wk.n > ag.n ? ` (this meeting so far: ${wk.a} of ${wk.n})` : ''}.` : ''}`); };
 async function exists(dir, name) { try { await dir.getFileHandle(name); return true; } catch { return false; } }
 async function meetBuild(parent) {
   if (MT.busy) return; MT.busy = true; renderMeet(); const log = $('#m-log'); log.innerHTML = '';
@@ -2288,7 +2380,7 @@ $('#m-profile').onclick = async () => {    // run timings and views only: no ima
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
 if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto');
   idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});

@@ -211,22 +211,29 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
 
   // 10. Learning: a simulated doctor who keeps different runs from the rule; 3 reviewed cases, then the 4th is picked their way
   const POLICY = new Set([1, 2, 11, 13, 19, 21, 22, 24, 25, 26, 27]);   // minutes of the runs this "doctor" keeps
+  const STAGE = {1: 'Baseline', 2: 'Baseline', 11: 'Lesion prep', 13: 'Stenting', 19: 'Stenting', 21: 'Final', 24: 'Final', 25: 'Final', 26: 'Final', 27: 'Final'};   // and the stage they put each on
   const lp = await ctx.newPage(); const lerrs = []; lp.on('pageerror', e => lerrs.push(e.message)); lp.on('dialog', x => x.accept());
-  await lp.goto(URL_, {timeout: 180000}); await lp.evaluate(() => localStorage.removeItem('pcideck:picklog')); await lp.reload(); await lp.waitForTimeout(1500);
+  await lp.goto(URL_ + '#selftest', {timeout: 180000}); await lp.evaluate(() => localStorage.removeItem('pcideck:picklog')); await lp.reload(); await lp.waitForTimeout(1500);
   await lp.check('#q-review');
-  const lstate = () => lp.$$eval('#pickgrid .tile', ts => ts.map(x => [+x.querySelector('span').textContent.slice(3, 5), x.getAttribute('aria-pressed') === 'true']));
-  const lhits = [];
+  const lstate = () => lp.$$eval('#pickgrid .tile', ts => ts.map(x => [+x.querySelector('span').textContent.slice(3, 5), x.getAttribute('aria-pressed') === 'true', x.dataset.id]));
+  const lstage = () => lp.evaluate(() => Object.fromEntries([...document.querySelectorAll('#pickgrid .tile')].map(x => [+x.querySelector('span').textContent.slice(3, 5), x.dataset.id])));
+  const phaseOf = id => lp.$eval(`#cliplist [data-id="${id}"] .chip[aria-pressed="true"]`, b => b.dataset.phase).catch(() => '');
+  const lhits = [], shits = [], agrees = [];
   for (let k = 1; k <= 4; k++) {
     await lp.click('#tabs button[data-step=case]'); await lp.setInputFiles('#q-folder', path.join(FIX, 'dicom-workflow'));
     await lp.waitForFunction(() => /^(Picked|Couldn't)/.test(document.querySelector('#q-status').textContent), null, {timeout: 300000});
     const st = await lstate(), on = st.filter(([, v]) => v).map(([m]) => m); lhits.push(`${on.filter(m => POLICY.has(m)).length}/${POLICY.size}+${on.filter(m => !POLICY.has(m)).length}`);
+    const ids = await lstage(); let same = 0; for (const m of Object.keys(STAGE)) if (await phaseOf(ids[m]) === STAGE[m]) same++; shits.push(same);
     if (k === 4) break;
     for (const [i, [m, v]] of st.entries()) if (v !== POLICY.has(m)) await (await lp.$$('#pickgrid .tile'))[i].click();
+    for (const m of Object.keys(STAGE)) if (await phaseOf(ids[m]) !== STAGE[m]) await lp.click(`#cliplist [data-id="${ids[m]}"] .chip[data-phase="${STAGE[m]}"]`);
     const [ldl] = await Promise.all([lp.waitForEvent('download', {timeout: 300000}), lp.click('#go')]); await ldl.path();
   }
   const note = await lp.textContent('#learnnote'), last = lhits[3].split(/[/+]/).map(Number);
   ok(/Using learned picks/.test(note) && /learned from your 3 cases/.test(await lp.textContent('#q-status')) && last[0] >= 10 && last[2] <= 2,
     'Learning: after 3 reviewed cases the picks follow the doctor, and the held-out test is reported', `doctor's runs caught/extra per case: ${lhits.join(', ')} · ${note.slice(0, 220)}`);
+  const n2 = await lp.textContent('#learnnote');
+  ok(/Using learned stages/.test(n2) && shits[3] >= 8 && shits[3] >= shits[0] + 3, 'Vision stage 2: after 3 cases the stage on each run follows the doctor (held-out test reported)', `doctor's stages matched per case: ${shits.join(', ')} of ${Object.keys(STAGE).length} · ${(n2.match(/Stages[^.]*\.[^.]*\./) || [''])[0]}`);
   ok(!/TESTPATIENT|SYNTHETIC|99999999|1900|LAO|RAO|CRA|CAU/.test(await lp.evaluate(() => localStorage.getItem('pcideck:picklog'))), 'Learning keeps only numbers (no names, captions or angles)');
   ok(lerrs.length === 0, 'no errors while learning', lerrs.slice(0, 2).join(' | '));
   await lp.close();
@@ -257,8 +264,12 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   await mp.click('tr[data-i="0"] .m-pick'); await mp.waitForSelector('#m-back:not([hidden])', {timeout: 120000});
   const mt = await mp.$$eval('#pickgrid .tile', ts => ts.map(x => [x.querySelector('span').textContent, x.getAttribute('aria-pressed') === 'true']));
   const fl = mt.find(([n]) => /09:12/.test(n));
+  const vis = await mp.evaluate(() => window.__pciTest.clipVis().filter(([, v]) => v));
+  ok(vis.length >= 9 && vis.every(([, v]) => v.length === 12 && v.every(Number.isFinite)), 'Vision stage 1: twelve picture measurements for every angiogram run (IVUS, stills and screen captures left out)', `${vis.length} runs measured`);
   ok(mt.length === 12 && !mt[0][1] && fl && !fl[1] && mt.filter(([, v]) => v).length >= 8, 'Meeting: Pick runs opens your case with pre, each procedure step, IVUS and post picked (test shot and fluoro store left out)', mt.map(([n, v]) => n + (v ? '*' : '')).join(' | '));
   await (await mp.$$('#pickgrid .tile'))[0].click(); await mp.click('#m-backbtn');
+  const ag = (await mp.textContent('#m-status')).match(/agreed with you on (\d+) of (\d+) runs/);
+  ok(ag && +ag[1] === 11 && +ag[2] === 11, 'Vision stage 2: after Back to meeting it says how often the offer was already right (the test shot kept here is not a run, so 11 of 11)', ag ? ag[0] : await mp.textContent('#m-status'));
   t = Date.now(); await mp.click('#m-build');
   await mp.waitForFunction(() => /built|Couldn't/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
   const mst = await mp.textContent('#m-status'), mms = Date.now() - t, mw = await mp.evaluate(() => Object.keys(window.__written));

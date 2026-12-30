@@ -90,9 +90,12 @@ The day before: export, build, check
      [ ] The pre, procedure and post runs are there, and the cines play.
      [ ] No name, date of birth or hospital number appears on any slide.
      [ ] The clinical history (first slide) and the plan (last slide) match the case.
-     To fix a wrong run choice: Pick runs (or tick "Yours" first for a colleague's
-     case), change the runs, Back to meeting, Build all decks again. Only that case
-     is rebuilt.
+     To fix a wrong run choice: Pick runs (every case has the button), click a tile
+     to keep or drop a run, and under the tiles click the right stage for each kept
+     run (Baseline, Wiring, Lesion prep, Stenting, IVUS, Final). Back to meeting,
+     Build all decks again. Only that case is rebuilt.
+     Each correction teaches the picker. After Back to meeting it says "The picker
+     agreed with you on X of Y runs": that number should rise week by week.
      Last, open 00_Agenda.pptx, start the slideshow (F5) and click one case to check
      the link opens it.
 

@@ -111,8 +111,19 @@ What the app reads and what it shows:
 
 ### Testing and learning the run picks
 
-The built-in rule doesn't look at the images. It reads acquisition order, projections and timing only.
-Treat it as a starting guess until your own cases have tested it.
+The rule reads acquisition order, projections and timing, and (stage 1) twelve measurements taken from each
+run's own frames: how much of the vessel tree fills with contrast and how fast it arrives and washes out, dense
+objects that stay put through the run (catheter, wire, balloon, stent markers), how wide they are, small marker
+dots, motion, noise and brightness. Ten frames per run are shrunk to 192 × 192 and measured on this computer;
+only the numbers are kept. They choose the best-filled diagnostic and final views and, among the working
+shots, the runs that show a device. Treat it as a starting guess until your own cases have tested it.
+
+**Stage 2: learning the stages from you.** On **Pick runs**, put each kept run on its stage (Baseline,
+Wiring, Lesion prep, Stenting, IVUS, Final). From 3 reviewed cases on, a small model (multinomial logistic
+regression, on this computer) learns the stage from the run's numbers and picture measurements. It is tested
+on your cases held out, and only used when it beats what the app offered before. After each case the
+meeting tab says how often the app's offer was already right: *the picker agreed with you on 9 of 12 runs
+(this meeting so far: 41 of 46)*.
 
 1. Tick **Let me check the picked runs**, fix the picks, then build.
 2. Each reviewed case is scored against your choices: *the rule caught X% of the runs you kept*.
@@ -131,6 +142,7 @@ What the model learns from, per run:
 * contrast filling (frame 0 compared with the middle frame)
 * still image or screen capture
 * fluoro store or cine, and the field of view (magnification), where the X-ray system records them
+* the twelve picture measurements above (stage 1)
 
 Only these numbers are stored. No images, captions, angles, dates or names. **Forget my picks** clears them.
 
