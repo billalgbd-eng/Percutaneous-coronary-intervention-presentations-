@@ -1269,6 +1269,29 @@ const BRIEF = [
   [/(^|[:(]|\b(?:with|using|of|and|by)) (?:an?|the) (?=[\d.]+\s*(?:mm|×|x|Fr|French|atm)\b)/g, '$1 '], [/, (?:an?) (?=[\d.]+\s*(?:mm|×|x|Fr|French|atm)\b)/g, ', '], [/ of (?=\d)/g, ' '], [/: (?:an?|the) /g, ': '], [/\b(?:a|an) (?=(?:MLA|MSA)\b)/g, ''], [/^(?:The|A|An) (?!patient\b)/, ''], [/^It was thought (?:that )?/i, 'Thought that ']];
 function brief(t) { let x = unstaff(t); for (const [re, to] of LONGV) x = x.replace(re, to); for (const [re, to] of BRIEF) x = x.replace(re, to);
   x = x.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').replace(/[.;,\s]+$/, ''); return cap(x); }
+/* report-summary shorthand for a procedure bullet: "Pre-dil: 2.0, 2.5 mm; 2.5 mm scoring balloon", "Wire: Sion Blue", "Stent: 3.0 × 28 mm Xience".
+   Words only: every number stays exactly as written (checked; if a number would change, the plainer bullet is kept). */
+const TERSE = [
+  [/\bright radial(?: artery)?\b/gi, 'R radial'], [/\bleft radial(?: artery)?\b/gi, 'L radial'], [/\bright femoral(?: artery)?\b/gi, 'R femoral'], [/\bleft femoral(?: artery)?\b/gi, 'L femoral'],
+  [/\b(\d+) ?(?:French|Fr\.?)(?: sheath)?\b/gi, '$1 Fr'], [/\bguid(?:e|ing) catheter\b/gi, 'guide'], [/\bnon-?compliant\b/gi, 'NC'], [/\bballoons?\s+(?=at\b)/gi, ''],
+  [/^Access: (.+?) with (?:an? )?/i, 'Access: $1, '], [/ and (?:an? )?(?=EBU|JL|JR|XB|AL|AR|Amplatz|Judkins|IKARI|BL)/g, ', '],
+  [/^(?:the )?(?:[A-Z]{2,4}\d?|vessel) (?:was )?(re-?)?wired(?: with| using)? ?/i, (m, re) => re ? 'Re-wired: ' : 'Wire: '],
+  [/^(?:CTO )?crossed with /i, 'Crossed: '], [/^Wire: $/, 'Wired'], [/^Re-wired: $/, 'Re-wired'],
+  [/^Due to (.+?), the vessel (?:was )?re-?wired(?: with| using)? ?(.*)$/i, 'Re-wired: $2 (after $1)'],
+  [/^Pre-dilated (?:with|using) /i, 'Pre-dil: '], [/^Post-dilated (?:with|using) /i, 'Post-dil: '], [/^(?:Followed by )?POT (?:with|using) /i, 'POT: '],
+  [/^Stented (?:with|using) /i, 'Stent: '], [/^Lesion prep(?:aration)?(?: with|:)\s*/i, 'Lesion prep: '],
+  [/^(.{0,40}?\bstent) (deployed|implanted|placed)\b\s*/i, 'Stent: $1 $2 '], [/^(.{0,40}?\bstent) positioned\b/i, 'Stent: $1 positioned'],
+  [/^Stent: (.*?)\s*stent (deployed|implanted|placed)\s*/i, 'Stent: $1 '], [/\bback to the ostium of\b/gi, 'to ostial'], [/\bextending back into\b/gi, 'into'],
+  [/^Upon deployment, (?:the )?/i, 'On deployment: '], [/,? resulting in /gi, ' → '], [/,? necessitating /gi, ' → '], [/,? leading to /gi, ' → '],
+  [/^Procedure (?:was )?restarted via (?:an? |the )?(.+?) approach/i, 'Restarted via $1'], [/^Angioplasty of (?:the )?(\S+) (?:was )?(?:then )?completed (?:from|via) (?:the )?(.+?) approach (?:with|using) /i, '$1 PCI completed via $2: '],
+  [/^(?:The )?(?:left|right) coronary(?: artery)? (?:was )?engaged (?:with|using) (?:an? )?/i, 'Guide: '],
+  [/^Stent: (.*?)\s*stent positioned/i, 'Stent: $1 positioned'], [/^(Guide: .*?) guide$/i, '$1'], [/\ban? (?=[\d.]+ ?(?:×|x) )/g, ''], [/(× ?[\d.]+ mm [A-Z][\w-]*(?: [A-Z][\w-]*)?) stents?\b/g, '$1'],
+  [/,? which was /gi, ', then '], [/,? which /gi, ', '], [/ was used to /gi, ' used to '], [/\bsuccessfully /gi, ''], [/\bthe entire system\b/gi, 'the whole system'], [/\bretrieval of (?:the )?(?:entire|whole) system(?: under fluoroscopy)? back (?:through|via) the\b/gi, 'whole system retrieved via the'],
+  [/ from the stent\b/gi, ''], [/\b(?:the )?proximal portion of (?:the )?/gi, 'proximal '], [/\bupon interaction with\b/gi, 'on contact with'],
+  [/\bunder fluoroscopy\b/gi, ''], [/\s*\bat high pressure\b/gi, ', high pressure'], [/,? and (?=[\d.]+ mm)/g, ', '], [/\b(\d+(?:\.\d+)?) mm, (?=[\d.]+ mm)/g, '$1, '],
+  [/(\d mm(?: NC| scoring| cutting)?) balloons?\b/g, '$1'], [/\s{2,}/g, ' '], [/\s+([,;:])/g, '$1'], [/,\s*,/g, ','], [/[,;\s]+$/, '']];
+function terse(b) { let x = b; for (const [re, to] of TERSE) x = x.replace(re, to); x = cap(x.trim());
+  const nums = v => (String(v).match(/(?<![A-Za-z])\d+(?:\.\d+)?/g) || []).join(' '); return nums(x) === nums(b) && x.length > 2 ? x : b; }
 const splitSteps = t => t.split(/\s+and\s+(?=(?:was |were )?(?:then |subsequently )?(?:post-?dilat\w*|pre-?dilat\w*|re-?wired|stented|deployed|wired)\b)|;\s+/i)
   .map(x => x.trim()).filter(Boolean).map(x => cap(x).replace(/([^.!?])$/, '$1.'));
 function procSteps(items) {       // → [{kind, v (vessel), text (original), b (brief)}] in report order
@@ -1278,7 +1301,7 @@ function procSteps(items) {       // → [{kind, v (vessel), text (original), b 
     let kind = it.head === 'pre' ? 'diag' : stepKind(t); const vs = vesselsIn(t);
     if (it.head === 'final' && kind === 'other') kind = 'final';
     if (vs.length && (/\b(?:attention|turned|directed|moved|angioplasty|pci|intervention|treated)\b/i.test(t) || (['wire', 'access'].includes(kind) && new Set(vs).size === 1) || !ctx)) ctx = vs[0];
-    out.push({kind, v: ['site', 'diag'].includes(kind) ? '' : ctx, text: t, b: brief(t), re: /\bre-?wir/i.test(t), spec: /scoring|cutting|lithotripsy|ivl|shockwave|rota|atherectomy|orbital|laser|lesion prep/i.test(t)}); }
+    out.push({kind, v: ['site', 'diag'].includes(kind) ? '' : ctx, text: t, b: ['site', 'diag', 'final'].includes(kind) ? brief(t) : terse(brief(t)), re: /\bre-?wir/i.test(t), spec: /scoring|cutting|lithotripsy|ivl|shockwave|rota|atherectomy|orbital|laser|lesion prep/i.test(t)}); }
   return out;
 }
 const stepLabel = st => st.kind === 'wire' && st.re ? 'Re-wiring' : st.kind === 'prep' && st.spec ? 'Lesion preparation' : STEPLABEL[st.kind];
@@ -1568,7 +1591,7 @@ function template() {
     slides: Object.fromEntries(cs.map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean), v = d.slides[c.id];
       if (v) return [c.id, {title: v.title || (c.caption && c.caption.split(/\s+/).length <= 7 ? cap(c.caption) : '') || c.phase || `Clip ${i + 1}`, bullets: (v.bullets.length ? tidyAll(v.bullets) : [c.caption].filter(Boolean)).slice(0, 5),
         notes: [...v.text, ...(a.length ? ['From the report: ' + a.join(' ')] : [])].join(' ')}];
-      return [c.id, {title: c.title || c.phase || `Clip ${i + 1}`, bullets: c.title ? all : all.slice(0, 4), notes: [c.caption, ...(c.stepNotes || a)].filter(Boolean).join(' ')}]; })),
+      return [c.id, {title: c.title || c.phase || `Clip ${i + 1}`, bullets: c.title ? a.slice() : all.slice(0, 4), under: c.title ? c.caption : '', notes: [c.caption, ...(c.stepNotes || a)].filter(Boolean).join(' ')}]; })),
     points: [...typed, ...tidyAll(d.points).filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
 /* ---------- offline speech: Whisper in a worker, from a hash-checked local pack ---------- */
@@ -1880,36 +1903,54 @@ async function lumOf(c, i) {      // mean brightness of one frame (64 × 64 samp
 }
 async function darkLead(c, fps) {  // frames at the start of a run that are dark while the X-ray auto-brightness settles: skip them (at most 1 s)
   if (c.kind !== 'video' || c.n < fps * 1.5 || c.isIvus || phaseKey(c) === 'ivus' || (c.dcm && c.dcm.spp === 3)) return 0;
-  const ref = (await Promise.all([.35, .5, .65].map(f => lumOf(c, Math.floor(c.n * f))))).sort((a, b) => a - b)[1];
+  const ref = (await Promise.all([.6, .75, .9].map(f => lumOf(c, Math.floor(c.n * f))))).sort((a, b) => a - b)[1];
   for (let i = 0; i < Math.min(fps, Math.floor(c.n / 4)); i++) if (await lumOf(c, i) >= ref * .88) return i;
   return Math.min(fps, Math.floor(c.n / 4));
 }
+async function rampGains(c, fps, lead) {   // the X-ray brightness still settling just after the dark frames: lift those frames to the run's level (up to 2 s)
+  if (c.kind !== 'video' || c.n < fps * 1.5 || c.isIvus || phaseKey(c) === 'ivus' || (c.dcm && c.dcm.spp === 3)) return [];
+  const ref = (await Promise.all([.6, .75, .9].map(f => lumOf(c, Math.floor(c.n * f))))).sort((a, b) => a - b)[1], g = [];
+  for (let i = lead; i < Math.min(c.n, lead + fps * 2); i++) { const l = await lumOf(c, i); if (!l || l >= ref * .96) break; g[i] = Math.min(1.6, ref / l); }
+  return g;
+}
 async function encode(c, onp) {
   if (typeof VideoEncoder === 'undefined') throw new Error('this browser has no video encoder; use a current Chrome, Edge or Safari');
-  const s = Math.min(1, 1024 / c.h), W = even(c.w * s), H = even(c.h * s), fps = Math.round(c.fps) || 15, rate = Math.round(Math.min(10e6, Math.max(6e6, W * H * fps * 1.5)));
-  let cfg = null;      // the software encoder first: hardware encoders (Edge on Windows) start each clip soft and dark, then catch up
-  for (const hw of ['prefer-software', 'no-preference']) { for (const k of CODECS) { const t = {codec: k, width: W, height: H, bitrate: rate, framerate: fps, hardwareAcceleration: hw, latencyMode: 'quality', avc: {format: 'avc'}};
-    try { if ((await VideoEncoder.isConfigSupported(t)).supported) { cfg = t; break; } } catch {} } if (cfg) break; }
-  if (!cfg) throw new Error('this browser cannot encode H.264 video');
-  const muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory', firstTimestampBehavior: 'offset'});
-  const lead = await darkLead(c, fps), n = c.n - lead, warm = Math.min(fps, n);   // warm-up: the first second goes through the encoder once and is thrown away
-  let fail = null, seen = 0, cfgMeta = null;
-  const enc = new VideoEncoder({output: (ch, meta) => { if (meta && meta.decoderConfig) cfgMeta = meta;
-      if (seen++ < warm) return; muxer.addVideoChunk(ch, meta && meta.decoderConfig ? meta : cfgMeta); cfgMeta = null; }, error: e => { fail = e; }});
-  enc.configure(cfg);
-  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d'), dt = 1e6 / fps;
-  for (let j = 0; j < warm + n; j++) {
-    if (fail) throw fail;
-    const i = lead + (j < warm ? j : j - warm), real = j >= warm, k = j - warm;
-    paint(g, await frameOf(c, i), W, H);
-    const fr = new VideoFrame(cv, {timestamp: Math.round(j * dt), duration: Math.round(dt)});
-    enc.encode(fr, {keyFrame: j === 0 || (real && k % (fps * 2) === 0)}); fr.close();
-    while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
-    if (real && k % 5 === 0) onp(k / n);
+  const s = Math.min(1, 1024 / c.h), W = even(c.w * s), H = even(c.h * s), fps = Math.round(c.fps) || 15, rate = Math.round(Math.min(12e6, Math.max(8e6, W * H * fps * 2)));
+  // constant quality where the browser offers it (no rate control to ramp up); else the software encoder; hardware last.
+  const cands = [];
+  for (const [hw, mode] of [['prefer-software', 'quantizer'], ['no-preference', 'quantizer'], ['prefer-software', 'variable'], ['prefer-software', 'constant'], ['no-preference', 'variable']]) for (const k of CODECS) {
+    const t = {codec: k, width: W, height: H, bitrate: rate, framerate: fps, hardwareAcceleration: hw, bitrateMode: mode, latencyMode: 'quality', avc: {format: 'avc'}};
+    try { if ((await VideoEncoder.isConfigSupported(t)).supported) { cands.push(t); break; } } catch {} }
+  if (!cands.length) throw new Error('this browser cannot encode H.264 video');
+  const lead = await darkLead(c, fps), gain = await rampGains(c, fps, lead), n = c.n - lead;
+  const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d'), cv2 = new OffscreenCanvas(W, H), g2 = cv2.getContext('2d'), dt = 1e6 / fps;
+  const draw = async i => { paint(g, await frameOf(c, i), W, H); if (!gain[i]) return cv; g2.filter = `brightness(${gain[i].toFixed(3)})`; g2.drawImage(cv, 0, 0); g2.filter = 'none'; return cv2; };
+  let last = null;
+  for (const [ci, cfg] of cands.entries()) {
+    const warm = Math.min(n, fps * 4), keys = [], muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory', firstTimestampBehavior: 'offset'});
+    let fail = null, seen = 0, cfgMeta = null;     // warm-up: the run goes through the encoder once (up to 4 s) and is thrown away, so the kept copy starts at full quality
+    const enc = new VideoEncoder({output: (ch, meta) => { if (meta && meta.decoderConfig) cfgMeta = meta;
+        if (seen++ < warm) return; if (ch.type === 'key') keys.push(ch.byteLength); muxer.addVideoChunk(ch, meta && meta.decoderConfig ? meta : cfgMeta); cfgMeta = null; }, error: e => { fail = e; }});
+    try { enc.configure(cfg); } catch (e) { last = e; continue; }
+    const q = cfg.bitrateMode === 'quantizer' ? {avc: {quantizer: 18}} : {};
+    for (let j = 0; j < warm + n; j++) {
+      if (fail) break;
+      const real = j >= warm, k = j - warm, i = lead + (real ? k : j);
+      const fr = new VideoFrame(await draw(i), {timestamp: Math.round(j * dt), duration: Math.round(dt)});
+      enc.encode(fr, {keyFrame: j === 0 || (real && k % fps === 0), ...q}); fr.close();       // a key frame every second
+      while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
+      if (real && k % 5 === 0) onp(k / n);
+    }
+    try { await enc.flush(); enc.close(); } catch (e) { fail = fail || e; }
+    if (fail) { last = fail; continue; }
+    const later = keys.slice(1).sort((a, b) => a - b), med = later[Math.floor(later.length / 2)];
+    if (later.length && keys[0] < med * .7 && ci < cands.length - 1) { last = new Error('soft start'); continue; }   // the first second came out poorer than the rest: try the next encoder
+    muxer.finalize(); encInfo = `${cfg.hardwareAcceleration === 'prefer-software' ? 'software' : 'browser default'} encoder, ${cfg.bitrateMode === 'quantizer' ? 'constant quality' : cfg.bitrateMode + ' bit rate'}`;
+    return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: n / fps, lead, keys};
   }
-  await enc.flush(); enc.close(); if (fail) throw fail; muxer.finalize();
-  return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: n / fps, lead};
+  throw last || new Error('video encoding failed');
 }
+let encInfo = '';
 async function still(c, i, maxH = 1080) {
   const s = Math.min(1, maxH / c.h), cv = document.createElement('canvas'); cv.width = even(c.w * s); cv.height = even(c.h * s);
   paint(cv.getContext('2d'), await frameOf(c, i), cv.width, cv.height); return cv.toDataURL('image/jpeg', .92);
@@ -2012,7 +2053,7 @@ async function build() {
     for (const {c, map} of sequence()) {
       if (map) { await mapSlide(); continue; }
       const sl = s.slides[c.id], li = say(`${c.name}: ${c.kind === 'video' ? 'encoding…' : 'adding still'}`);
-      const slide = base(sl.title, c.phase), top = 1.25, bot = SH - .6, bw = sl.bullets.length ? SW * .62 : SW - 2 * M;
+      const slide = base(sl.title, c.phase), top = 1.25, bot = SH - (sl.under ? .95 : .6), bw = sl.bullets.length ? SW * .62 : SW - 2 * M;
       const [w, h] = fit(c.w / c.h, bw, bot - top), y = top + (bot - top - h) / 2;
       if (c.kind === 'video') {
         const v = enc[c.id] = await encode(c, p => { li.textContent = `${c.name}: encoding ${Math.round(p * 100)}%`; });
@@ -2020,8 +2061,9 @@ async function build() {
         durs[n] = Math.max(1, Math.round(v.secs * 1000));
       } else slide.addImage({data: await still(c, 0), x: M, y, w, h});
       if (sl.notes) slide.addNotes(sl.notes);
-      const bl = sl.bullets.join(' ').length + 40 * sl.bullets.length; bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top, bl < 380 ? 18 : bl < 580 ? 16 : bl < 820 ? 14 : bl < 1100 ? 12 : 11);
-      li.textContent = `${c.name}: done`; li.className = 'done';
+      if (sl.under) slide.addText(sl.under, {x: M, y: y + h + .04, w, h: .3, fontSize: 12, color: MUTE});
+      const bl = sl.bullets.join(' ').length + 40 * sl.bullets.length; bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top, bl < 200 ? 20 : bl < 380 ? 18 : bl < 580 ? 16 : bl < 820 ? 14 : bl < 1100 ? 12 : 11);
+      li.textContent = `${c.name}: done${c.kind === 'video' && encInfo ? ` (${encInfo})` : ''}`; li.className = 'done';
     }
     if (MEET) {        // before and after in the same projection, side by side; then the report's conclusion
       const pre = cs.filter(c => c.role === 'pre' && c.kind === 'video'), fin = cs.filter(c => c.role === 'final' && c.kind === 'video');
@@ -2548,7 +2590,7 @@ $('#m-profile').onclick = async () => {    // run timings and views only: no ima
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
 if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto'); $('#m-ident').checked = !!store.get('ident'); $('#m-ident').onchange = e => { store.set('ident', e.target.checked); MT.cases.forEach(c => { if (c.status) { c.stale = true; c.status = 'identifiers changed: will rebuild'; } }); renderMeet(); };
   idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, procSteps, brief, runTitle, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, allClips: () => clips, darkLead, rampGains, lumOf, procSteps, brief, terse, runTitle, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});
