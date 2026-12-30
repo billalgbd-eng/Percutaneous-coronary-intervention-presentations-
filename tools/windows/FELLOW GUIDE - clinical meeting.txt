@@ -10,8 +10,10 @@ What you are doing and the rules
   Rules that always apply:
   - Patient data stays on the trust-encrypted external drive and the trust computer.
     Never email, upload or copy the decks anywhere else.
-  - Slides show the accession number only. If you ever see a name, date of birth or
-    hospital number on a slide, delete that text and tell the consultant.
+  - Name and hospital number appear only on each case's first slide and the agenda, and
+    only if the box "Name and hospital number on each case's first slide" is ticked
+    (approved by information governance for this meeting). If you see them anywhere else,
+    or a date of birth anywhere, delete that text and tell the consultant.
   - The decks are for discussion, not diagnosis. When a detail matters (a borderline
     lesion, a dissection, a measurement), open the original study in Synapse.
   - The consultant's own cases (about 1 in 4) need the consultant's run choices.
@@ -88,8 +90,13 @@ The day before: export, build, check
      The decks are in the week folder, in "Meeting <date>", e.g. WJM 2026 > December >
      28th December > Meeting 2026-12-29. Open each deck and check:
      [ ] The pre, procedure and post runs are there, and the cines play.
-     [ ] No name, date of birth or hospital number appears on any slide.
-     [ ] The clinical history (first slide) and the plan (last slide) match the case.
+     [ ] Name and hospital number on the first slide only (if the box is ticked); no date
+         of birth anywhere.
+     [ ] First slide: diagnosis, presentation, risk factors, ECG, echo, troponin, bloods.
+         Anything marked "not in the report": add it by hand in PowerPoint before the meeting.
+     [ ] Each procedure slide's title (vessel and step) matches what the run shows. If not,
+         change the stage under the tile in Pick runs, or edit the title in PowerPoint.
+     [ ] The plan (last slide) matches the case.
      To fix a wrong run choice: Pick runs (every case has the button), click a tile
      to keep or drop a run, and under the tiles click the right stage for each kept
      run (Baseline, Wiring, Lesion prep, Stenting, IVUS, Final). Back to meeting,

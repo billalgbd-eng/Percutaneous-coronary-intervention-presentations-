@@ -248,6 +248,7 @@ select{background:var(--field);border:1px solid var(--line);border-radius:7px;pa
         <div><label for="m-me">Your surname as it appears in the reports' operator line</label><input type="text" id="m-me" placeholder="e.g. Smith" autocomplete="off"></div>
         <div><label for="m-date">Meeting date</label><input type="date" id="m-date"></div>
       </div>
+      <p style="margin:10px 0 0"><label style="display:inline"><input type="checkbox" id="m-ident"> Name and hospital number on each case's first slide and on the agenda (approved by information governance for this meeting).</label> <span class="note">File names stay accession number only.</span></p>
       <div style="margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
         <p style="margin:0 0 8px"><button class="btn primary" id="m-week">Prepare this week's meeting</button> <button class="btn sm" id="m-pickweek">Choose another week…</button></p>
         <p class="note" style="margin:0">Meeting drive folder: <b id="m-root">not set</b> <button class="btn sm" id="m-setroot">Set meeting drive folder</button> (once: the drive, or the folder that holds the year folders)</p>
@@ -4327,11 +4328,11 @@ let pickSeen = false, caseId = null;
 function logPicks() {               // after a build from runs you looked at: remember what you kept
   const all = caseRuns(); if (!pickSeen || all.length < 4 || !all.some(c => 'rulePick' in c)) return null;
   const F = runFeatures(all), log = (store.get('picklog') || []).filter(e => e.id !== caseId);
-  const runs = all.map((c, i) => ({f: F[i], v: c.vis || null, kept: c.skip ? 0 : 1, rule: c.rulePick ? 1 : 0, ph: c.skip ? -1 : phIdx(c), pk: c.prop ? +c.prop.keep : null, pp: c.prop ? c.prop.ph : null}));
+  const runs = all.map((c, i) => ({f: F[i], v: c.vis || null, kept: c.skip ? 0 : 1, rule: c.rulePick ? 1 : 0, ph: c.skip ? -1 : phIdx(c), up: c.userPhase ? 1 : 0, pk: c.prop ? +c.prop.keep : null, pp: c.prop ? c.prop.ph : null}));
   log.push({id: caseId, vv: 1, runs});
   store.set('picklog', log.slice(-200)); evalLearner(); renderLearn();
   const pr = runs.filter(r => r.pk != null);       // how often the app's offer was already what you wanted: kept or dropped alike, and on the same stage
-  return {a: pr.filter(r => r.pk === r.kept && (!r.kept || r.pp === r.ph)).length, n: pr.length};
+  return {a: pr.filter(r => r.pk === r.kept && (!r.kept || !r.up || r.pp === r.ph)).length, n: pr.length};
 }
 const pct = x => Math.round(x * 100) + '%';
 function renderLearn() {
@@ -4370,6 +4371,124 @@ function autoPick(cap = 12) {
   all.forEach(c => { c.auto = keep.has(c) || (all.length <= cap && !c.burned && !want); if (all.length > cap || c.burned || want) c.skip = !keep.has(c); });   // screen captures may carry patient details: off unless you keep them
   return keep.size;
 }
+/* ---------- the procedure as steps: what was done, to which vessel, on which run ----------
+   The report narrative is cut into clauses; each is labelled (wiring, pre-dilatation, stent deployment, post-dilatation,
+   IVUS, complication, access, access-site problem, final result) and given the vessel being treated. The steps then go,
+   in the report's order, onto the procedure runs in time order (your stage labels and the picture measurements tip the
+   fit), and each slide is titled by what its run shows. Bullets are shortened to report-summary style without losing a
+   number; the full sentences go to the speaker notes. Staff names never reach a slide. */
+const unstaff = t => String(t || '').replace(/\s*\(\s*\[[^\]]*\]\s*\)|\s*\[[^\]]*\]/g, '')
+  .replace(/\s*(?:\b(?:by|with)\s+)?\(?\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor|Sister|Nurse)\.? [A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)?\)?/g, '')
+  .replace(/\(\s*\)/g, '').replace(/\s+([,.;:)])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+const STAFF = /\b(?:radiographers?|scrub|circulat\w*|nurses?|RN|CVTs?|physiologists?|technicians?|anaesthet\w*|anesthet\w*|registrars?|fellows?|consultants?|operators?|attending|staff)\b/i;
+const VTOK = [[/\b(?:left main(?: stem)?|LMS|LMCA|LM)\b/i, 'LMS'], [/\b(?:first obtuse marginal(?: branch)?|OM ?1)\b/i, 'OM1'], [/\b(?:second obtuse marginal(?: branch)?|OM ?2)\b/i, 'OM2'],
+  [/\b(?:obtuse marginal(?: branch)?|OM)\b/, 'OM'], [/\b(?:first diagonal(?: branch)?|D1)\b/i, 'D1'], [/\b(?:second diagonal(?: branch)?|D2)\b/i, 'D2'], [/\bdiagonal\b/i, 'Diagonal'],
+  [/\b(?:left anterior descending(?: artery)?|LAD)\b/i, 'LAD'], [/\b(?:circumflex|LCx|Cx)\b/i, 'LCx'], [/\b(?:right coronary(?: artery)?|RCA)\b/i, 'RCA'], [/\bPDA\b/, 'PDA'],
+  [/\b(?:PLV|posterolateral)\b/i, 'PLV'], [/\bramus\b/i, 'Ramus'], [/\b(?:SVG|vein graft)\b/i, 'SVG'], [/\bLIMA\b/, 'LIMA']];
+const vesselsIn = t => { const out = []; for (const [re, v] of VTOK) if (re.test(t) && !out.includes(v) && !(v === 'OM' && out.some(x => /^OM\d/.test(x))) && !(v === 'Diagonal' && out.some(x => /^D\d/.test(x)))) out.push(v); return out; };
+const STEPLABEL = {access: 'Access', wire: 'Wiring', prep: 'Pre-dilatation', stent: 'Stent deployment', post: 'Post-dilatation', ivus: 'IVUS', comp: 'Complication', final: 'Final result', other: ''};
+function stepKind(t) {
+  if (/\b(?:groin|haemat\w*|hemat\w*|pseudo-?aneurysm|haemostasis|hemostasis|bleed\w*|vascular surg\w*|wire loop|s\/c tissue|leak|manual compression|access site|closure device|angio-?seal|perclose)\b/i.test(t)) return 'site';
+  if (/\b(?:final (?:ivus|oct))\b/i.test(t)) return 'final';
+  if (/\b(?:ivus|oct|intravascular (?:ultrasound|imaging))\b/i.test(t)) return 'ivus';
+  if (/^final\b|\bfinal (?:angio\w*|result|images?|shots?)\b|\btimi\s*(?:iii|3|flow)\b|\bno (?:residual|dissection|perforation|complications?)\b/i.test(t)) return 'final';
+  if (/\b(?:burst|rupture[ds]?|could not be|unable to (?:deliver|cross|retrieve|remove|release|advance)|retriev\w*|crumpl\w*|entrap\w*|trap(?:ped)?|extract\w*|dissection|perforat\w*|no-?reflow|slow[- ]flow|embolis\w*|stuck|cardiac arrest|pericardial)\b/i.test(t)) return 'comp';
+  if (/\b(?:access|approach|guide catheter|guiding catheter|guide|sheath|engaged|intubated)\b/i.test(t) && !/\b(?:stent|pre-?dilat|post-?dilat|wired)\b/i.test(t)) return 'access';
+  if (/\b(?:post-?dilat\w*|pot|proximal optimi[sz]\w*|kissing|kbi)\b/i.test(t)) return 'post';
+  if (/\b(?:stent(?:s|ing|ed)?|deployed|implanted|des|dcb|deb|drug[- ](?:eluting|coated) balloon)\b/i.test(t) && !/\bstent balloon\b/i.test(t)) return 'stent';
+  if (/\b(?:pre-?dilat\w*|lesion prep\w*|vessel prep\w*|scoring|cutting|lithotripsy|ivl|shockwave|rota\w*|atherectomy|orbital|laser|balloon angioplasty)\b/i.test(t)) return 'prep';
+  if (/\b(?:wired?|re-?wired|wiring|crossed|microcatheter|guidewire)\b/i.test(t)) return 'wire';
+  return 'other';
+}
+const LONGV = [[/(?:the )?first obtuse marginal(?: branch)?(?: \(OM1\))?/gi, 'OM1'], [/(?:the )?left main stem(?: \(LMS?\))?/gi, 'LMS'], [/(?:the )?left main(?: \(LM\))?(?! stem)/gi, 'LM'],
+  [/non-?compliant(?: \(NC\))?/gi, 'NC'], [/(?:the )?left anterior descending(?: artery)?(?: \(LAD\))?/gi, 'LAD'], [/(?:the )?right coronary artery(?: \(RCA\))?/gi, 'RCA'],
+  [/(?:the )?first diagonal(?: branch)?(?: \(D1\))?/gi, 'D1'], [/intravascular lithotripsy(?: \(IVL\))?/gi, 'IVL'], [/proximal optimi[sz]ation technique(?: \(POT\))?/gi, 'POT'],
+  [/minimal stent areas? (?:of )?/gi, 'MSA '], [/minimal lumen(?:al)? areas? (?:of )?/gi, 'MLA '], [/\bSion ?Blue\b/gi, 'Sion Blue']];
+const BRIEF = [
+  [/^(?:followed by|and then|then|after which|subsequently),?\s+/i, ''],
+  [/^Attention was (?:first |then |subsequently )?(?:directed|turned|moved) to (?:the )?(.+?),?\s+which was\s+/i, '$1 '],
+  [/^Access was (?:initially |first )?(?:obtained|gained|achieved) (?:via|through|from) (?:the )?/i, 'Access: '],
+  [/^(Pre|Post)-?dilat(?:ion|ation) was (?:then )?(?:performed|executed|carried out|done|undertaken|completed) (?:using|with) /i, '$1-dilated with '],
+  [/^Stenting was (?:then )?(?:performed|carried out|done|completed) (?:using|with) /i, 'Stented with '],
+  [/^(?:Lesion|Vessel) prep(?:aration)? was (?:then )?(?:performed|carried out|done|completed) (?:using|with) /i, 'Lesion prep: '],
+  [/^(Repeat |Final |Further |Initial )?(IVUS|OCT)(?: was (?:performed|repeated|undertaken))?,?\s*(?:which )?(?:show(?:ed|ing|s)|demonstrat(?:ed|ing|es)|reveal(?:ed|ing|s)|confirm(?:ed|ing|s))\s+/i, '$1$2: '],
+  [/^Echo\w*(?: \w+)? (?:demonstrated|showed|revealed|shows)\s+/i, 'Echo: '],
+  [/^([^,]{0,70}?)\b(?:was|were) (?:then |subsequently |initially )?(deployed|positioned|implanted|placed|wired|re-wired|crossed|completed|treated|pre-dilated|post-dilated)\b/i, '$1$2'],
+  [/\bEF of\b/g, 'EF'], [/ (?:using|with) an? ([A-Z][\w -]*?) (?:guide)?wire\b/g, ' with $1'], [/ using /g, ' with '],
+  [/(^|[:(]|\b(?:with|using|of|and|by)) (?:an?|the) (?=[\d.]+\s*(?:mm|×|x|Fr|French|atm)\b)/g, '$1 '], [/, (?:an?) (?=[\d.]+\s*(?:mm|×|x|Fr|French|atm)\b)/g, ', '], [/ of (?=\d)/g, ' '], [/: (?:an?|the) /g, ': '], [/\b(?:a|an) (?=(?:MLA|MSA)\b)/g, ''], [/^(?:The|A|An) (?!patient\b)/, ''], [/^It was thought (?:that )?/i, 'Thought that ']];
+function brief(t) { let x = unstaff(t); for (const [re, to] of LONGV) x = x.replace(re, to); for (const [re, to] of BRIEF) x = x.replace(re, to);
+  x = x.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').replace(/[.;,\s]+$/, ''); return cap(x); }
+const splitSteps = t => t.split(/\s+and\s+(?=(?:was |were )?(?:then |subsequently )?(?:post-?dilat\w*|pre-?dilat\w*|re-?wired|stented|deployed|wired)\b)|;\s+/i)
+  .map(x => x.trim()).filter(Boolean).map(x => cap(x).replace(/([^.!?])$/, '$1.'));
+function procSteps(items) {       // → [{kind, v (vessel), text (original), b (brief)}] in report order
+  const out = []; let ctx = '';
+  for (const it of items) for (const raw of splitSteps(it.text)) {
+    const t = unstaff(raw); if (!/[a-z]{3}/i.test(t) || (STAFF.test(t) && !/\b(?:stent|balloon|wire|ivus|lesion|artery|vessel|guide|sheath|dilat)/i.test(t))) continue;
+    let kind = it.head === 'pre' ? 'diag' : stepKind(t); const vs = vesselsIn(t);
+    if (it.head === 'final' && kind === 'other') kind = 'final';
+    if (vs.length && (/\b(?:attention|turned|directed|moved|angioplasty|pci|intervention|treated)\b/i.test(t) || (['wire', 'access'].includes(kind) && new Set(vs).size === 1) || !ctx)) ctx = vs[0];
+    out.push({kind, v: ['site', 'diag'].includes(kind) ? '' : ctx, text: t, b: brief(t), re: /\bre-?wir/i.test(t), spec: /scoring|cutting|lithotripsy|ivl|shockwave|rota|atherectomy|orbital|laser|lesion prep/i.test(t)}); }
+  return out;
+}
+const stepLabel = st => st.kind === 'wire' && st.re ? 'Re-wiring' : st.kind === 'prep' && st.spec ? 'Lesion preparation' : STEPLABEL[st.kind];
+function runTitle(sts, fallback) {     // "OM1 · Stent deployment and post-dilatation", "OM1 · Post-dilatation → LAD · Wiring"
+  const groups = []; for (const st of sts) { const l = stepLabel(st); if (!l || l === 'Access') continue;
+    let g = groups[groups.length - 1]; if (!g || g.v !== st.v) groups.push(g = {v: st.v, l: []}); if (!g.l.includes(l)) g.l.push(l); }
+  if (!groups.length) return fallback;
+  const SHORT = {'Stent deployment': 'stent', 'Lesion preparation': 'lesion prep', 'Final result': 'final'};
+  const say = g => { const l = g.l.length > 2 ? g.l.slice(0, 4).map(x => SHORT[x] || x) : g.l;
+    const words = l.map((x, k) => k ? x.charAt(0).toLowerCase() + x.slice(1) : cap(x)).map(x => x.replace(/^ivus$/i, 'IVUS')); return (g.v ? g.v + ' · ' : '') + (words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0]); };
+  const gs = groups.length > 2 ? [groups[0], groups[groups.length - 1]] : groups; return gs.map(say).join(' → ');
+}
+function placeSteps(steps, rs) {     // steps in report order → runs in time order: each step one run, never going back
+  const m = steps.length, n = rs.length, E = 2, ST = .9;
+  const fit = (st, c) => { let v = 0; const k = (c.userPhase || c.mlPhase) ? phaseKey(c) : '';
+    const want = {wire: ['wire'], prep: ['prep'], post: ['stent', 'prep'], stent: ['stent'], ivus: ['ivus'], comp: ['stent', 'prep', 'wire'], other: []}[st.kind] || [];
+    if (k) v += want.includes(k) ? 3 : want.length ? -1 : 0;
+    if (c.vis && ['wire', 'prep', 'post', 'stent'].includes(st.kind)) v += c.vis[3] > .03 ? 1 : -.5;      // a device in view
+    return v; };
+  if (!m || !n) return [];
+  const D = steps.map(() => new Array(n).fill(-1e9)), B = steps.map(() => new Array(n).fill(-1));
+  for (let i = 0; i < n; i++) D[0][i] = fit(steps[0], rs[i]) - E * i;
+  const K = steps.map(() => new Array(n).fill(1));        // steps already on the run: each extra one costs more, a second vessel more still
+  for (let j = 1; j < m; j++) for (let i = 0; i < n; i++) { let best = D[j - 1][i] - ST * K[j - 1][i] - (steps[j].v !== steps[j - 1].v ? 1.5 : 0), arg = i;
+    for (let q = 0; q < i; q++) { const v = D[j - 1][q] - E * (i - q - 1); if (v > best) { best = v; arg = q; } }
+    D[j][i] = best + fit(steps[j], rs[i]); B[j][i] = arg; K[j][i] = arg === i ? K[j - 1][i] + 1 : 1; }
+  let i = 0; for (let q = 0; q < n; q++) if (D[m - 1][q] - E * (n - 1 - q) > D[m - 1][i] - E * (n - 1 - i)) i = q;
+  const at = new Array(m); for (let j = m - 1; j >= 0; j--) { at[j] = i; i = B[j][i]; } return at;
+}
+let siteSteps = [];
+function stepMatch(items, cs) {
+  const fd = reportFacts(kase.report), seen = new Set(fd.diag.map(t => brief(t).toLowerCase()));
+  const steps = procSteps(items).filter(st => !(st.kind === 'diag' || st.kind === 'other') || !seen.has(st.b.toLowerCase()) || (st.kind === 'diag' && false)); if (!steps.some(st => ['wire', 'prep', 'stent', 'post'].includes(st.kind))) return null;
+  const by = k => cs.filter(c => (c.role || 'mid') === k), pre = by('pre'), mid = by('mid'), ivr = by('ivus'), fin = by('final'), put = {};
+  const add = (c, st) => (put[c.id] = put[c.id] || []).push(st);
+  siteSteps = steps.filter(st => st.kind === 'site');
+  const f = fd, diag = [...f.diag.map(t => ({kind: 'diag', v: '', text: t, b: brief(t)})), ...steps.filter(st => st.kind === 'diag')];
+  if (pre.length) diag.forEach(st => add(pre[0], st));
+  const finals = steps.filter(st => st.kind === 'final'), ivs = steps.filter(st => st.kind === 'ivus' && ivr.length);
+  if (fin.length) finals.forEach(st => add(fin[0], st)); else if (ivr.length) finals.forEach(st => add(ivr[ivr.length - 1], st));
+  placeSteps(ivs, ivr).forEach((i, j) => add(ivr[i], ivs[j]));
+  // the work: access and plain sentences ride with the step next to them
+  const work = [], pend = []; for (const st of steps) { if (['site', 'diag', 'final'].includes(st.kind) || (st.kind === 'ivus' && ivr.length)) continue;
+    if (st.kind === 'access') { pend.push(st); continue; }
+    const last = work[work.length - 1], lh = last && last.find(x => x.kind !== 'access' && x.kind !== 'other');
+    if (last && !pend.length && (st.kind === 'other' || (lh && lh.kind === st.kind && lh.v === st.v))) { last.push(st); continue; }
+    work.push([...pend.splice(0), st]); }
+  if (pend.length) (work.length ? work[work.length - 1] : work[0] = []).push(...pend);
+  const tgt = mid.length ? mid : fin.length ? fin : cs, head = g => g.find(st => st.kind !== 'access' && st.kind !== 'other') || g[0];
+  placeSteps(work.map(head), tgt).forEach((i, j) => work[j].forEach(st => add(tgt[i], st)));
+  const pk = {wire: 'Wiring', prep: 'Lesion prep', post: 'Stenting', stent: 'Stenting', comp: 'Stenting', ivus: 'IVUS'};
+  for (const c of cs) { const sts = put[c.id] || []; assign[c.id] = sts.map(st => st.b); c.stepNotes = sts.map(st => st.text);
+    const role = c.role || 'mid', main = sts.map(st => st.kind).sort((a, b) => ['stent', 'post', 'prep', 'comp', 'wire', 'ivus'].indexOf(a) - ['stent', 'post', 'prep', 'comp', 'wire', 'ivus'].indexOf(b)).find(k => pk[k]);
+    if (role === 'mid' && !c.userPhase && !c.mlPhase) c.phase = main ? pk[main] : c.visPhase || 'Procedure';
+    c.title = role === 'pre' ? 'Diagnostic angiogram' : role === 'final' ? 'Final result' : role === 'ivus' ? runTitle(sts.map(st => ({...st, kind: 'ivus'})), 'IVUS') : runTitle(sts, c.phase || 'Procedure');
+    if (role === 'ivus' && new Set(sts.map(st => st.v)).size > 1) assign[c.id] = sts.map(st => st.v && !st.b.startsWith(st.v) ? `${st.v}: ${st.b.replace(/^(?:Repeat |Initial )?IVUS:\s*/i, m => /repeat/i.test(m) ? 'repeat IVUS, ' : '')}` : st.b); }
+  let lastV = ''; for (const c of cs) { const sts = put[c.id] || [], v = (sts.find(st => st.v) || {}).v;      // a working run with no step of its own: its vessel, and what the picture shows
+    if (v) { lastV = v; continue; } if ((c.role || 'mid') !== 'mid' || !lastV) continue;
+    c.title = `${lastV} · ${c.vis && c.vis[3] <= .03 && c.vis[1] > .2 ? 'Check angiogram' : 'Procedure'}`; }
+  return 'steps';
+}
 function roleMatch(items, cs) {      // report sentence → baseline / procedure / IVUS / final group → its runs, in order
   const groups = {pre: [], mid: [], ivus: [], final: []}, key = it => {
     if (it.head) return it.head === 'pre' || it.head === 'final' || it.head === 'ivus' ? it.head : 'mid';
@@ -4389,9 +4508,10 @@ function roleMatch(items, cs) {      // report sentence → baseline / procedure
   return 'roles';
 }
 function match() {            // monotonic alignment: report order follows clip order; headings, cues and vessels pick the clip
-  const {items, skipped} = parseReport(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = []; left = skipped.map(x => x.text);
+  const {items, skipped} = parseReport(kase.report), cs = usable(); assign = Object.fromEntries(cs.map(c => [c.id, []])); unplaced = []; left = skipped.map(x => x.text); siteSteps = [];
+  clips.forEach(c => { c.title = ''; c.stepNotes = null; });
   if (!items.length || !cs.length) return 'none';
-  if (cs.some(c => c.role)) return roleMatch(items, cs);
+  if (cs.some(c => c.role)) return stepMatch(items, cs) || roleMatch(items, cs);
   if (!cs.some(phaseKey)) { items.forEach((s, j) => assign[cs[Math.min(cs.length - 1, Math.floor(j * cs.length / items.length))].id].push(s.text)); return 'even'; }
   const at = align(items, cs);
   items.forEach((x, j) => at[j] >= 0 ? assign[cs[at[j]].id].push(x.text) : unplaced.push(x.text));
@@ -4597,7 +4717,7 @@ function template() {
     slides: Object.fromEntries(cs.map((c, i) => { const a = assign[c.id] || [], all = [c.caption, ...a].filter(Boolean), v = d.slides[c.id];
       if (v) return [c.id, {title: v.title || (c.caption && c.caption.split(/\s+/).length <= 7 ? cap(c.caption) : '') || c.phase || `Clip ${i + 1}`, bullets: (v.bullets.length ? tidyAll(v.bullets) : [c.caption].filter(Boolean)).slice(0, 5),
         notes: [...v.text, ...(a.length ? ['From the report: ' + a.join(' ')] : [])].join(' ')}];
-      return [c.id, {title: c.phase || `Clip ${i + 1}`, bullets: all.slice(0, 4), notes: all.join(' ')}]; })),
+      return [c.id, {title: c.title || c.phase || `Clip ${i + 1}`, bullets: c.title ? all : all.slice(0, 4), notes: [c.caption, ...(c.stepNotes || a)].filter(Boolean).join(' ')}]; })),
     points: [...typed, ...tidyAll(d.points).filter(p => !typed.some(t => t.toLowerCase() === p.toLowerCase()))].map(p => ({point: p, explanation: ''})), quiz: [], flags: []};
 }
 /* ---------- offline speech: Whisper in a worker, from a hash-checked local pack ---------- */
@@ -5018,12 +5138,24 @@ async function build() {
       const nt = ivNotes(); if (nt) sl.addNotes(nt);
       li.textContent = 'IVUS map: done'; li.className = 'done';
     };
-    const t0 = base('', ''); t0.addShape(pres.ShapeType.rect, {x: M, y: 2.6, w: 1.2, h: .08, fill: {color: RED}, line: {color: RED}});
+    const P = MEET && MEET.pres, hasP = P && (P.presentation.length || P.diagnosis || P.risk.length);
+    if (hasP) {       // clinical meeting: the first slide is the presentation: who, diagnosis, admission, risk factors, ECG, echo, troponin and bloods
+      const sl = base(s.deck_title, `Case ${MEET.n} of ${MEET.total}`), id = MEET.ident;
+      sl.addText(id ? [id.name, id.pid && `Hospital no. ${id.pid}`, MEET.acc && `Accession ${MEET.acc}`].filter(Boolean).join('   ·   ') : `Accession ${MEET.acc || 'none'}`, {x: M, y: 1.0, w: SW - 2 * M, h: .45, fontSize: 18, bold: !!id, color: '3A8DDE'});
+      const dot = a => a.map(x => x.replace(/[.\s]+$/, '') + '.').join(' ');
+      const rows = [['Diagnosis', P.diagnosis], ['Presentation', dot(P.presentation)], ['Risk factors', P.risk.join('; ')], ['ECG', dot(P.ecg)], ['Echo', dot(P.echo)],
+        ['Troponin', P.troponin.join('; ')], ['Bloods', P.bloods]];
+      const len = rows.reduce((a, [, t]) => a + (t || '').length + 70, 0), fs = len < 800 ? 22 : len < 1100 ? 20 : len < 1400 ? 18 : len < 1800 ? 16 : len < 2300 ? 14 : 12;
+      sl.addText(rows.flatMap(([l, t]) => [{text: l + '   ', options: {bold: true, color: RED, fontSize: fs}}, t && t.trim() ? {text: t, options: {color: FG, fontSize: fs, breakLine: true, paraSpaceAfter: 12}} : {text: 'not in the report', options: {color: MUTE, italic: true, fontSize: fs, breakLine: true, paraSpaceAfter: 12}}]),
+        {x: M + .1, y: 1.55, w: SW - 2 * M - .2, h: SH - 2.2, valign: 'top'});
+      if (MEET.historyNotes) sl.addNotes(MEET.historyNotes);
+    }
+    const t0 = hasP ? null : base('', ''); if (t0) { t0.addShape(pres.ShapeType.rect, {x: M, y: 2.6, w: 1.2, h: .08, fill: {color: RED}, line: {color: RED}});
     t0.addText(s.deck_title, {x: M, y: 2.8, w: SW - 2 * M, h: 1.5, fontSize: 44, bold: true, color: FG, valign: 'top'});
     if (s.subtitle) t0.addText(s.subtitle, {x: M, y: 4.3, w: SW - 2 * M, h: .8, fontSize: 22, color: MUTE});
-    const meta = MEET ? `Case ${MEET.n} of ${MEET.total}${MEET.acc ? ' · Accession ' + MEET.acc : ''}` : [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'});
-    if (MEET && MEET.history && MEET.history.length) {     // clinical history, background, bloods, ECG, echo: the baseline before the angiogram
-      const sl = base('Clinical history', 'Presentation'), len = MEET.history.join(' ').length + 60 * MEET.history.length, fs = len < 600 ? 20 : len < 900 ? 17 : len < 1200 ? 15 : len < 1500 ? 13 : 12;
+    const meta = MEET ? `Case ${MEET.n} of ${MEET.total}${MEET.acc ? ' · Accession ' + MEET.acc : ''}` : [kase.presenter, kase.date].filter(Boolean).join(' · '); if (meta) t0.addText(meta, {x: M, y: 5.4, w: SW - 2 * M, h: .6, fontSize: 16, color: '3A8DDE'}); }
+    if (hasP) {} else if (MEET && MEET.history && MEET.history.length) {     // clinical history, background, bloods, ECG, echo: the baseline before the angiogram
+      const sl = base('Background', 'Presentation'), len = MEET.history.join(' ').length + 60 * MEET.history.length, fs = len < 600 ? 22 : len < 900 ? 19 : len < 1200 ? 16 : len < 1500 ? 14 : 12;
       bullets(sl, MEET.history, M + .2, 1.3, SW - 2 * M - .4, SH - 2.0, fs); if (MEET.historyNotes) sl.addNotes(MEET.historyNotes); }
     else if (s.summary.length) bullets(base('The case', 'Presentation'), s.summary, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 22);
     for (const {c, map} of sequence()) {
@@ -5037,7 +5169,7 @@ async function build() {
         durs[n] = Math.max(1, Math.round(v.secs * 1000));
       } else slide.addImage({data: await still(c, 0), x: M, y, w, h});
       if (sl.notes) slide.addNotes(sl.notes);
-      bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top);
+      const bl = sl.bullets.join(' ').length + 40 * sl.bullets.length; bullets(slide, sl.bullets, M + w + .4, top + .2, SW - (M + w + .4) - M, bot - top, bl < 380 ? 18 : bl < 580 ? 16 : bl < 820 ? 14 : bl < 1100 ? 12 : 11);
       li.textContent = `${c.name}: done`; li.className = 'done';
     }
     if (MEET) {        // before and after in the same projection, side by side; then the report's conclusion
@@ -5051,6 +5183,8 @@ async function build() {
           sl.addText(`${k ? 'After' : 'Before'} · ${c.caption || ''}`, {x: M + k * (cw + .4), y: bot + .05, w: cw, h: .4, fontSize: 14, color: FG, align: 'center'});
           li.textContent = `Before/after: ${k ? 'after' : 'before'} done`; li.className = 'done'; }
         durs[n] = Math.max(1, Math.round(Math.max(enc[b4.id].secs, enc[af.id].secs) * 1000)); }
+      if (siteSteps.length) { const sl = base(siteSteps.some(st => /haemat|hemat|bleed|leak|pseudo|loop/i.test(st.text)) ? 'Access-site complication' : 'Access site', 'Complication');
+        bullets(sl, siteSteps.map(st => st.b).slice(0, 8), M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 20); sl.addNotes(siteSteps.map(st => st.text).join(' ')); }
       if (MEET.conclusion.length) bullets(base('Outcome and plan', 'Plan'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, (n => n < 600 ? 22 : n < 900 ? 18 : n < 1200 ? 15 : 13)(MEET.conclusion.join(' ').length + 60 * MEET.conclusion.length));
     }
     if (s.points.length) { const sl = base('Learning points', 'Take-home'), runs = [];
@@ -5207,6 +5341,9 @@ const mSay = (t, bad) => { const el = $('#m-status'); el.className = 'status' + 
 const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const word = (t, s) => new RegExp(`(^|[^A-Za-z0-9])${reEsc(t)}(?=[^A-Za-z0-9]|$)`, 'i').test(s);
 const digitsJoined = s => String(s).replace(/(\d)[\s-](?=\d)/g, '$1');
+const fmtName = n => { const [sur, giv] = String(n || '').split('^'); const tc = w => String(w || '').toLowerCase().replace(/\b[a-z]/g, x => x.toUpperCase()).trim();
+  return [String(sur || '').trim().toUpperCase(), tc(giv)].filter(Boolean).join(', '); };
+const identOf = s => { if (!$('#m-ident').checked) return null; const p = PRIV.get(s.uid) || {}; const name = fmtName(p.pname), pid = String(p.pid || '').trim(); return name || pid ? {name, pid} : null; };
 const nameToks = n => String(n || '').split(/[\^\s,]+/).map(x => x.trim()).filter(x => x.length >= 3 && /^[A-Za-z'-]+$/.test(x));
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 function repDates(text) {          // procedure dates and times written in a report → [{day (UTC ms at midnight), min (minutes past midnight or null)}]
@@ -5335,8 +5472,10 @@ function reportFacts(text) {      // the report's own words for the history and 
     if (lab && lab[1].split(/\s+/).length <= 5) { const k = NOTRUN.test(lab[1]) ? 'junk' : secOf(lab[1]);
       if (!lab[2]) { head = k; continue; }
       if (k === 'junk') { if (!head || JUNKHEAD.test(lab[1])) head = 'junk'; continue; }
+      if (head === 'junk' && k === 'find') continue;        // "Angiogram performed: …" inside a vascular or other skipped section
       head = k; add(k, lab[2]); continue; }
-    if (line.length < 80 && !/[.;,]$/.test(line) && line.split(/\s+/).length <= 8 && (secOf(line) !== 'junk' || JUNKHEAD.test(line) || /^[A-Z][A-Z\s&/]+$/.test(line))) { head = secOf(line); continue; }
+    const atStart = SEC.some(([, re]) => { const m = line.match(re); return m && m.index <= 2; });
+    if (line.length < 80 && !/[.;,]$/.test(line) && line.split(/\s+/).length <= 8 && ((secOf(line) !== 'junk' && atStart) || JUNKHEAD.test(line) || /^[A-Z][A-Z\s&/]+$/.test(line))) { head = secOf(line); continue; }
     if (head && head !== 'junk') add(head, line); else if (!head) add('pre', line);
   }
   const get = k => sec[k] || [], cut = (a, n) => { const out = []; let len = 0; for (const x of a) { if (len + x.length > n) break; out.push(x); len += x.length; } return out; };
@@ -5344,16 +5483,45 @@ function reportFacts(text) {      // the report's own words for the history and 
   if (age && !/\b\d{1,3}[- ]?(?:year|yr|y\/?o)/i.test(hist.join(' '))) hist = [`${age}-year-old${sex ? ' ' + sex : ''}.`, ...hist];
   const line = (lab, k) => get(k).length ? [`${lab}: ${get(k).join(' ').replace(/^(?:ecg|echo|bloods?)\s*[:\-]?\s*/i, '')}`.slice(0, 260)] : [];
   const pmh = get('pmh').map(x => x.replace(/[.;]+$/, '')).filter(x => !/^none|^nil|^nkda/i.test(x));
+  const DIAG = /\b(?:diagnostic )?angiogra\w* (?:showed|shows|demonstrat\w*|reveal\w*|confirm\w*)|\bstenos[ie]s\b|\b(?:sub-?)?total(?:ly)? occlu|\bcto\b|\b\d+-?vessel disease|dominan(?:t|ce)/i;
+  const diag = [...hist.filter(x => DIAG.test(x)), ...get('find')].filter(x => !/\b(?:CFA|SFA|PFA|EIA|CIA|iliac|aorto-?iliac|femoral|groin|pseudo-?aneurysm|radial|popliteal|tibial|renal artery|carotid)\b|external (?:US|ultrasound|compression)/i.test(x)).map(unstaff).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
+  const CRIT = /\b(?:cabg|surg\w*|heart team|mdt|decision|decided|declin\w*|deemed|turned down|infarct\w*|stroke|cva|tia|bleed\w*|renal|ckd|egfr|creatinine|dialysis|frail\w*|anaemi\w*|anemi\w*|\bef\b|ejection|lv (?:function|impairment)|lvef|neurolog\w*|delay\w*|arrest|shock|intubat\w*|ventilat\w*|cardiogenic|stemi|nstemi|acs|angina|breathless\w*|syncope|previous|prior)\b/i;
+  const first = hist.find(x => /\b\d{1,3}[- ]?(?:year|yr)/i.test(x)), crit = [first ? first.split(/;\s*/)[0] : null, ...hist.filter(x => x !== first && !DIAG.test(x) && CRIT.test(x))]
+    .filter(Boolean).map(x => brief(x)).filter((x, i, a) => x.length > 8 && a.indexOf(x) === i);
+  const short = (lab, k) => get(k).length ? [`${lab}: ${get(k).map(x => brief(x).replace(/^(?:ecg|echo\w*|bloods?)\s*:?\s*/i, '')).join('; ')}`.slice(0, 200)] : [];
+  const critical = [...crit.slice(0, 8), ...(pmh.length ? [`Background: ${pmh.join('; ')}`.slice(0, 220)] : []), ...short('Bloods', 'labs'), ...short('ECG', 'ecg'), ...(crit.some(x => /^Echo:|\bEF\b/.test(x)) ? [] : short('Echo', 'echo'))];
+  const all = [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' ');
+  const DX = [[/\b(?:out-of-hospital |in-hospital )?cardiac arrest\b|\bOHCA\b|\bVF arrest/i, 'Cardiac arrest'], [/cardiogenic shock/i, 'Cardiogenic shock'],
+    [/(?<![N-])\bSTEMI\b|(?<!non[- ])ST[- ]elevation (?:myocardial infarction|MI)\b/i, 'STEMI'], [/\bNSTEMI\b|non[- ]ST[- ]elevation/i, 'NSTEMI'], [/unstable angina/i, 'Unstable angina'],
+    [/\bACS\b|acute coronary syndrome/i, 'Acute coronary syndrome'], [/stable angina|chronic coronary syndrome|stable (?:coronary|CAD|ischaemic heart)/i, 'Stable coronary artery disease'],
+    [/heart failure|\bHF[rmp]EF\b|ischaemic cardiomyopathy|ischemic cardiomyopathy|LV systolic dysfunction/i, 'Heart failure'], [/\bCTO\b|chronic total occlusion/i, 'Chronic total occlusion']];
+  const dxText = [...hist, ...get('conc').slice(0, 2)].join(' '), dxs = DX.filter(([re]) => re.test(dxText)).map(([, d]) => d);
+  const acute = dxs.filter(d => !['Heart failure', 'Chronic total occlusion', 'Stable coronary artery disease'].includes(d)).slice(0, 1);
+  const diagnosis = [...(acute.length ? acute : dxs.filter(d => d === 'Stable coronary artery disease')), ...dxs.filter(d => d === 'Heart failure' || d === 'Chronic total occlusion')].join(' · ');
+  const RF = [[/type ?(?:1|2|i|ii) diabetes|diabet\w*|\bT[12]DM\b|\bDM\b/i, 'Diabetes'], [/hypertensi\w*|\bHTN\b/i, 'Hypertension'], [/hyperlipid\w*|dyslipid\w*|hypercholesterol\w*|raised cholesterol/i, 'Hyperlipidaemia'],
+    [/ex-?smoker|former smoker|stopped smoking/i, 'Ex-smoker'], [/(?<!ex-?|non-?)\bsmok(?:er|es|ing)\b|current smoker/i, 'Smoker'], [/family history/i, 'Family history of IHD'], [/\bCKD\b|chronic kidney|renal impairment|dialysis/i, 'Chronic kidney disease'],
+    [/obes\w*|\bBMI (?:of )?(?:3\d|4\d)/i, 'Obesity'], [/previous (?:PCI|stent\w*)|prior PCI|PCI (?:to .{0,30})?in (?:19|20)\d\d/i, 'Previous PCI'], [/previous (?:CABG|bypass)|prior CABG|post[- ]CABG/i, 'Previous CABG'],
+    [/previous (?:MI|myocardial infarction)|prior MI\b/i, 'Previous MI'], [/\b(?:stroke|CVA|TIA|cerebral infarct|pontine infarct)\b/i, 'Stroke / TIA'], [/peripheral (?:vascular|arterial) disease|\bPVD\b|\bPAD\b|claudication/i, 'Peripheral arterial disease']];
+  const pmhJoin = pmh.join(' '), risk = [...pmh.map(x => brief(x)), ...RF.filter(([re, l]) => re.test(all) && !re.test(pmhJoin) && !(l === 'Smoker' && /ex-?smok/i.test(all))).map(([, l]) => l)];
+  const PRESX = /\b(?:ecg|ekg|echo\w*|lvef|\bef\b|ejection fraction|troponin|creatinine|egfr|haemoglobin|\bhb\b|ldl|hba1c)\b/i;
+  const ecg = [...get('ecg'), ...hist.filter(x => /\b(?:ecg|ekg)\b/i.test(x))].map(x => brief(x).replace(/^(?:ecg|ekg)\s*:?\s*/i, '')).filter((x, i, a) => a.indexOf(x) === i);
+  const echo = [...get('echo'), ...hist.filter(x => /\b(?:echo\w*|lvef|ejection fraction)\b|\bEF\b/i.test(x))].map(x => brief(x).replace(/^echo\w*\s*:?\s*/i, '')).filter((x, i, a) => a.indexOf(x) === i);
+  const labTxt = [...get('labs'), ...hist.filter(x => /\btroponin\b/i.test(x) && !get('labs').includes(x))].map(x => brief(x).replace(/^bloods?\s*:?\s*/i, ''));
+  const tropM = labTxt.join(', ').match(/(?:peak |admission |hs-?|high[- ]sensitivity )*troponin(?: [IT])?\b[^,;]*/gi) || [];
+  const bloods = labTxt.join(', ').replace(/(?:,\s*)?(?:peak |admission |hs-?|high[- ]sensitivity )*troponin(?: [IT])?\b[^,;]*/gi, '').replace(/^[,;\s]+|[,;.\s]+$/g, '').replace(/,\s*,/g, ',');
+  const pt = hist.filter(x => !DIAG.test(x) && !PRESX.test(x)), story = [...pt.filter(x => /\b\d{1,3}[- ]?(?:year|yr)/i.test(x)), ...pt.filter(x => !/\b\d{1,3}[- ]?(?:year|yr)/i.test(x))];   // the admission story first, then the indication
+  const presTxt = story.map(x => brief(x)).filter((x, i, a) => a.indexOf(x) === i);
+  const pres = {diagnosis, presentation: cut(presTxt, 700), risk: risk.filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i), ecg, echo, troponin: tropM.map(x => x.trim()), bloods};
   const history = [...cut(hist, 900), ...(pmh.length ? [`Background: ${pmh.join('; ')}.`.slice(0, 300)] : []), ...line('Bloods', 'labs'), ...line('ECG', 'ecg'), ...line('Echo', 'echo')];
   const comp = get('out').filter(x => !/^(?:none|nil|no complications?)\b\.?/i.test(x)).slice(0, 2).map(x => /complicat/i.test(x) ? x : `Complication: ${x}`);
-  const plan = cut([...get('conc'), ...comp].filter((x, i, a) => a.indexOf(x) === i), 1100).slice(0, 12);
-  return {history, historyNotes: [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' '), presentation: hist.slice(0, 2).join(' ').slice(0, 300),
+  const plan = cut([...get('conc'), ...comp].map(unstaff).filter(x => x && !(STAFF.test(x) && x.split(/\s+/).length < 8)).filter((x, i, a) => a.indexOf(x) === i), 1100).slice(0, 12);
+  return {history, critical, diag, pres, historyNotes: [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' '), presentation: hist.slice(0, 2).join(' ').slice(0, 300),
     anatomy: get('find').slice(0, 2).join(' ').slice(0, 220), strategy: get('proc').slice(0, 1).join(' '), outcome: get('out').slice(0, 1).join(' '), conclusion: plan};
 }
 function stepsWanted(text) {      // how many procedure steps the report describes → how many working-view runs to show
   const items = parseReport(text).items, sc = (k, t) => count(STRONG[k], t);
   const n = items.filter(it => { const mid = Math.max(sc('wire', it.text), sc('prep', it.text), sc('stent', it.text)); return mid > 0 && mid >= Math.max(sc('pre', it.text), sc('ivus', it.text), sc('final', it.text)); }).length;
-  return n ? Math.max(2, Math.min(6, n)) : null;
+  return n ? Math.max(2, Math.min(9, n)) : null;
 }
 const caseName = (i, s, title) => `${String(i + 1).padStart(2, '0')}_Acc-${s.acc || 'none'}_${title.replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)}.pptx`;
 async function loadCase(i, n, total) {   // reset, read one study with its report, pick runs
@@ -5363,7 +5531,7 @@ async function loadCase(i, n, total) {   // reset, read one study with its repor
   kase = Object.fromEntries(FIELDS.map(k => [k, ''])); Object.assign(kase, {title: t.title, subtitle: t.subtitle, report: text, date: s.when != null ? new Date(s.when).toISOString().slice(0, 10) : '',
     presentation: f.presentation, anatomy: f.anatomy, strategy: f.strategy, outcome: f.outcome});
   FIELDS.forEach(k => $('#f-' + k).value = kase[k] || ''); syncReport();
-  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, history: f.history, historyNotes: f.historyNotes, midWant: stepsWanted(text)};
+  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, history: f.critical.length >= 2 ? f.critical : f.history, pres: f.pres, ident: identOf(s), historyNotes: f.historyNotes, midWant: stepsWanted(text)};
   await addFiles(s.files); caseId = c.logId || (c.logId = caseId);
   moved = false; match(); snapProposal();
   if (c.picks) clips.forEach(x => { const p = c.picks[x.fkey]; if (p) Object.assign(x, p); else if (x.src === 'dicom') x.skip = true; });
@@ -5430,7 +5598,7 @@ async function agenda(out, date, idx) {      // one slide per ten cases, each li
     sl.addText(`Cases ${p + 1}–${Math.min(idx.length, p + 10)}`, {x: M, y: .25, w: 12, h: .8, fontSize: 30, bold: true, color: FG});
     idx.slice(p, p + 10).forEach((i, r) => { const c = MT.cases[i], s = MT.studies[i];
       sl.addText([{text: `${p + r + 1}.  ${c.title || 'PCI case'}`, options: {hyperlink: {url: c.file, tooltip: 'Open this case'}, color: FG, bold: true}},
-        {text: `   Accession ${s.acc || 'none'} · ${when(s.when)}`, options: {color: MUTE}}], {x: M + .2, y: 1.25 + r * .58, w: 12.4, h: .5, fontSize: 18}); }); }
+        {text: `   ${(id => id ? [id.name, id.pid && 'Hosp. no. ' + id.pid].filter(Boolean).join(' · ') + ' · ' : '')(identOf(s))}Accession ${s.acc || 'none'} · ${when(s.when)}`, options: {color: MUTE}}], {x: M + .2, y: 1.25 + r * .58, w: 12.4, h: .5, fontSize: 18}); }); }
   const data = await pres.write({outputType: 'arraybuffer'}); saveDir = out;
   try { await saveFile('00_Agenda.pptx', data, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); } finally { saveDir = null; }
 }
@@ -5527,9 +5695,9 @@ $('#m-build').onclick = () => meetBuild(MT.dir);
 $('#m-profile').onclick = async () => {    // run timings and views only: no images, names, numbers, dates or accession numbers
   const data = new TextEncoder().encode(JSON.stringify({app: 'PCI case deck', note: 'Run patterns only, for tuning the automatic picks. No images or identifiers.', cases: MT.profile}, null, 1));
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
-if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto');
+if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto'); $('#m-ident').checked = !!store.get('ident'); $('#m-ident').onchange = e => { store.set('ident', e.target.checked); MT.cases.forEach(c => { if (c.status) { c.stale = true; c.status = 'identifiers changed: will rebuild'; } }); renderMeet(); };
   idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, procSteps, brief, runTitle, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});

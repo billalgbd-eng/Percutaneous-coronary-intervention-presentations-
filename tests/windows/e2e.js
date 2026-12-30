@@ -199,9 +199,10 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
     for (const n of Object.keys(qz.files).filter(n => !qz.files[n].dir)) { const x = await qz.file(n).async('string'); if (/TESTPATIENT|SYNTHETIC|99999999|1900/.test(x)) qleak = true;
       const m = n.match(/^ppt\/slides\/slide(\d+)\.xml$/); if (m) slides[m[1]] = (x.match(/<a:t>[^<]*/g) || []).map(y => y.slice(5)).join(' | '); }
     ok(!qleak, 'Quick deck: no patient name, date of birth or number in the deck (report header lines dropped)');
-    const on = (word, phase) => Object.values(slides).some(v => v.includes(word) && new RegExp(`\\| ${phase} \\|`).test(v));
+    const PRE = {Baseline: /^(?:Diagnostic angiogram|BASELINE)$/, Wiring: /[Ww]iring|WIRING/, 'Lesion prep': /[Ll]esion prep|[Pp]re-dilatation|LESION PREP/, Stenting: /[Ss]tent|STENTING/, IVUS: /IVUS/, Final: /^(?:Final result|FINAL)$/};
+    const on = (word, phase) => Object.values(slides).some(v => v.includes(word) && v.split(' | ').slice(2, 4).some(t => PRE[phase].test(t)));      // the slide's title or its stage tag
     const placed = [['septal collaterals', 'Baseline'], ['Gaia', 'Wiring'], ['Shockwave', 'Lesion prep'], ['Xience', 'Stenting'], ['MSA', 'IVUS'], ['TIMI 3', 'Final']];
-    ok(placed.every(([w, ph]) => on(w, ph)), 'Quick deck: each report sentence on a run of the right phase', placed.map(([w, ph]) => `${w}→${ph} ${on(w, ph) ? 'ok' : 'MISSING'}`).join(', '));
+    ok(placed.every(([w, ph]) => on(w, ph)), 'Quick deck: each report sentence on a run titled or tagged with the right stage', placed.map(([w, ph]) => `${w}→${ph} ${on(w, ph) ? 'ok' : 'MISSING'}`).join(', '));
     ok(Object.keys(qz.files).filter(n => /media\/.*\.mp4$/.test(n)).length >= 6, 'Quick deck: runs are playing videos in the deck'); }
   await q.check('#q-review'); await q.setInputFiles('#q-folder', path.join(EXP, 'Study 2'));
   await q.waitForFunction(() => /^(Picked|Couldn't)/.test(document.querySelector('#q-status').textContent), null, {timeout: 300000});
@@ -285,17 +286,25 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   ok(!mleak.length, 'Meeting: no patient name, hospital number, date of birth or operator name in any deck', mleak.slice(0, 4).join(', '));
   ok(links === 4, 'Meeting: the agenda links to each case deck (relative links: keep the folder together)', `links: ${links}`);
   const c2 = (mslides['02'] || []).filter(Boolean), has = (re, ph) => c2.some(v => re.test(v) && (!ph || v.includes(`| ${ph} |`)));
-  const ttl = c2.map(v => v.split(' | ')[2]), hi = ttl.indexOf('Clinical history'), hs = c2[hi] || '', runs = c2.filter(v => /\| (BASELINE|WIRING|LESION PREP|STENTING|IVUS|FINAL) \|/.test(v));
-  ok(hi === 1 && ['66-year-old male', 'NSTEMI', 'Previous PCI to the RCA in 2021', 'Type 2 diabetes', 'Bloods: Hb 132', 'troponin 1450', 'ECG: Sinus rhythm with ST depression', 'Echo: LVEF 50%'].every(w => hs.includes(w)) && !/NKDA|CIN risk|Contrast reaction|radial|Supervisor|Attending|Allerg/.test(hs),
-    'Meeting: first slide = clinical history with background, bloods, ECG and echo (checklist fields left out)', hs.split(' | ').slice(4).join(' | ').slice(0, 300));
-  ok(!runs.some(v => /66-year-old|troponin|LVEF|NKDA|radial|DAPT/.test(v)) && has(/Severe calcified stenosis/, 'Baseline') && has(/Sion/, 'Wiring') && has(/Shockwave/, 'Lesion prep') && has(/Xience/, 'Stenting'),
-    'Meeting: angiogram findings on the baseline runs, each procedure step on its run; history and plan kept off the runs');
+  const ttl = c2.map(v => v.split(' | ')[2]), hi = c2.findIndex(v => v.includes('| Diagnosis')), hs = c2[hi] || '', hasT = (re, tre) => c2.some(v => re.test(v) && tre.test(v.split(' | ')[2] || '')), runs = c2.filter(v => /\| (BASELINE|WIRING|LESION PREP|STENTING|IVUS|FINAL) \|/.test(v));
+  ok(hi === 0 && ['Accession ACC1002', 'Diagnosis', 'NSTEMI', 'Presentation', '66-year-old male', 'Previous PCI to the RCA in 2021', 'Risk factors', 'Type 2 diabetes', 'ECG', 'Sinus rhythm', 'Echo', 'LVEF 50%', 'Troponin', '1450', 'Bloods', 'Hb 132'].every(w => hs.includes(w)) && !/NKDA|CIN risk|Contrast reaction|radial|Supervisor|Attending|Allerg/.test(hs),
+    'Meeting: first slide = the presentation: diagnosis, admission, risk factors, ECG, echo, troponin, bloods (checklist fields left out)', hs.split(' | ').slice(4).join(' | ').slice(0, 300));
+  ok(!runs.some(v => /66-year-old|troponin|LVEF|NKDA|radial|DAPT/.test(v)) && hasT(/[Ss]evere calcified stenosis/, /^Diagnostic angiogram$/) && hasT(/Sion/, /LAD · .*[Ww]iring/) && hasT(/Shockwave/, /LAD · .*(?:lesion prep|Lesion preparation)/) && hasT(/Xience/, /LAD · .*(?:[Ss]tent)/),
+    'Meeting: diagnostic findings on the diagnostic angiogram; each step on its run, titled vessel · step (wiring, lesion preparation, stent); history and plan kept off the runs', ttl.slice(1, -2).join(' / '));
   ok(ttl.at(-2) === 'Before and after' && ttl.at(-1) === 'Outcome and plan' && /Continue DAPT for 12 months/.test(c2.at(-1)) && /Staged PCI/.test(c2.at(-1)),
-    'Meeting: deck order = title, history, angiogram, procedure, IVUS, final, before/after, then outcome and plan', ttl.join(' / '));
-  const h1 = ((mslides['01'] || []).filter(Boolean).find(v => v.includes('| Clinical history |')) || '');
-  ok(/The patient is a 66-year-old male/.test(h1) && !/Alphatest|ALPHATEST/i.test(h1), 'Meeting: a history sentence that names the patient is kept, with the name taken out', h1.split(' | ').slice(4, 5).join(''));
+    'Meeting: deck order = presentation, angiogram, procedure, IVUS, final, before/after, then outcome and plan', ttl.join(' / '));
+  const h1 = ((mslides['01'] || []).filter(Boolean).find(v => v.includes('| Diagnosis')) || '');
+  ok(/The patient is a 66-year-old male/.test(h1) && !/Alphatest|ALPHATEST/i.test(h1), 'Meeting: a history sentence that names the patient is kept, with the name taken out', (h1.match(/The patient[^|]{0,80}/) || [''])[0]);
   await mp.click('#m-build'); await mp.waitForFunction(() => /already there/.test(document.querySelector('#m-status').textContent), null, {timeout: 300000});
   ok(/^0 built, 4 already there/.test(await mp.textContent('#m-status')), 'Meeting: Build all again keeps decks already made (resumable)', (await mp.textContent('#m-status')).slice(0, 80));
+  await mp.check('#m-ident'); await mp.evaluate(() => { window.__written = Object.fromEntries(Object.entries(window.__written).filter(([n]) => !/\.pptx$/.test(n))); });
+  await mp.click('#m-build'); await mp.waitForFunction(() => /built|Couldn't/.test(document.querySelector('#m-status').textContent) && !/already there/.test(document.querySelector('#m-status').textContent), null, {timeout: 900000});
+  const iw = await mp.evaluate(() => Object.keys(window.__written)), idSlides = [], idWhere = [];
+  for (const n of iw.filter(n => /0[01]_/.test(n))) { const z = await JSZip.loadAsync(Buffer.from(await mp.evaluate(async n => { const u = new Uint8Array(await window.__written[n].arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, n), 'base64'));
+    for (const f of Object.keys(z.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f))) { const x = await z.file(f).async('string'); if (/ALPHATEST, Alpha|ALPHATEST/.test(x) || /9000000\d/.test(x)) idWhere.push(`${n.split('/').pop().slice(0, 2)}:${f.match(/\d+/)[0]}`); } }
+  ok(idWhere.includes('01:1') && idWhere.includes('00:2') && idWhere.every(w => w === '01:1' || /^00:/.test(w)) && iw.every(n => !/ALPHATEST|9000000\d/i.test(n)),
+    'Meeting, IG box ticked: name and hospital number on the case\'s first slide and the agenda only; never in a file name', `found on: ${idWhere.join(', ')}`);
+  await mp.uncheck('#m-ident');
   ok(merrs.length === 0, 'no errors in meeting mode', merrs.slice(0, 2).join(' | '));
   await mp.close();
 

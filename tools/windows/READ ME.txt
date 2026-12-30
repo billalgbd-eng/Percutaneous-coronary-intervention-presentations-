@@ -45,8 +45,10 @@ Clinical meeting (the whole week: one deck per case + an agenda)
   4. Your cases are ticked under "Yours": press Pick runs, choose, Back to meeting.
   5. Press Build all decks. Decks go into "Meeting <date>" inside the week folder.
      Open 00_Agenda.pptx and click a case to open it. Keep the folder together.
-  Slides show the accession number only. Patient name and hospital number are used in
-  memory to find the report, never shown or saved. Decks are not for diagnosis: open
+  Slides show the accession number. If information governance has approved it, tick
+  "Name and hospital number on each case's first slide" to add them to the first slide and
+  the agenda (file names stay accession only). Otherwise they are used in memory to find
+  the report, never shown or saved. Decks are not for diagnosis: open
   the original study in Synapse when a detail matters.
   For the fellow who runs the meeting: see "FELLOW GUIDE - clinical meeting.txt".
 

@@ -82,10 +82,20 @@ PowerPoint without a radiographer driving Synapse.
    * `00_Agenda.pptx`: click a case to open it; PowerPoint comes back to the agenda when it ends.
      Keep the folder together, because the links are relative.
    * `01_Acc-…pptx` and on, each with:
-     * the clinical history from the report: presentation, background and risk factors, bloods, ECG, echo (checklist fields such as allergy, CIN risk and access are left out)
-     * the baseline views
-     * one run per procedure step the report describes (wiring, lesion preparation, stenting…), with
-       that step's sentences
+     * first slide, the presentation: (name and hospital number if ticked), diagnosis (STEMI, NSTEMI,
+       unstable angina, stable coronary disease, heart failure, CTO…), the admission story, risk factors,
+       ECG, echo, troponin and other bloods. An item the report lacks says *not in the report*.
+       Checklist fields such as allergy, CIN risk and access are left out.
+     * the diagnostic angiogram views, with the report's angiographic findings
+     * the procedure runs, titled by vessel and step from the report, for example *OM1 · Wiring*,
+       *LAD · Stent deployment and post-dilatation*. The report's procedure narrative is cut into
+       steps (access, wiring, pre-dilatation, lesion preparation, stent deployment, post-dilatation,
+       IVUS, complication) and placed on the runs in time order; your stage labels and the picture
+       measurements tip the fit. Bullets are shortened to report-summary style without changing a
+       number; the full sentences are in the speaker notes. Staff names are removed.
+     * IVUS with the IVUS findings, each with its vessel
+     * the final views with the final result (final IVUS, TIMI flow)
+     * access-site complications (haematoma, bleeding, closure) on their own slide, when there are any
      * IVUS
      * the final views
      * the same projection before and after, side by side
@@ -96,8 +106,12 @@ PowerPoint without a radiographer driving Synapse.
 What the app reads and what it shows:
 
 * **Shown:** slides show the accession number, with the footer *Clinical meeting · not for diagnosis*.
-* **Read in memory only:** the patient name and hospital number in the DICOM headers, used to find
-  the report. They are never shown, saved or put in a deck.
+  Tick **Name and hospital number on each case's first slide** (only where information governance
+  has approved it for the meeting) to add the patient's name and hospital number, from the DICOM
+  header, to the first slide of each case and to the agenda. No other slide carries them, and file
+  names stay accession number only. The tick is remembered on that computer.
+* **Read in memory only:** without that tick, the patient name and hospital number in the DICOM
+  headers are used only to find the report, never shown, saved or put in a deck.
 * **Removed from the slides:**
   * any report line that contains the patient's name or number
   * name, date of birth, number, address and operator lines
