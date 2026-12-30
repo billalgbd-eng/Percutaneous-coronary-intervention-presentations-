@@ -92,14 +92,15 @@ PowerPoint without a radiographer driving Synapse.
        steps (access, wiring, pre-dilatation, lesion preparation, stent deployment, post-dilatation,
        IVUS, complication) and placed on the runs in time order; your stage labels and the picture
        measurements tip the fit. Bullets are shortened to report-summary style without changing a
-       number; the full sentences are in the speaker notes. Staff names are removed.
+       number; the full sentences are in the speaker notes. Staff names are removed: role lines (radiographer, scrub, CVT, physiologist…), lines that are only a name, and "Dr …" in a sentence.
      * IVUS with the IVUS findings, each with its vessel
      * the final views with the final result (final IVUS, TIMI flow)
      * access-site complications (haematoma, bleeding, closure) on their own slide, when there are any
      * IVUS
      * the final views
      * the same projection before and after, side by side
-     * outcome and plan (conclusion, complications, plan)
+     * summary and plan: the report's summary, what was stented (each vessel, from the procedure),
+       the result (final IVUS, TIMI flow), complications (none reported, if none) and the plan
 
    A second press skips decks already made. After you change picks or a report, only that case is rebuilt.
 

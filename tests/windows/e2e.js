@@ -291,20 +291,20 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   for (const n of mw) { const u = Buffer.from(await mp.evaluate(async n => { const u = new Uint8Array(await window.__written[n].arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, n), 'base64');
     const z = await JSZip.loadAsync(u), sl = [];
     for (const f of Object.keys(z.files).filter(f => !z.files[f].dir && !/media\//.test(f))) { const x = await z.file(f).async('string');
-      const m = x.match(/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|Alphatest|9000000\d|9000 000|1900|Testop|Otherdoc|Supervisor/); if (m) mleak.push(`${n.split('/').pop()}:${m[0]}`);
+      const m = x.match(/ALPHATEST|BRAVOTEST|CHARLIETEST|DELTATEST|Alphatest|9000000\d|9000 000|1900|Testop|Otherdoc|Supervisor|Uniform|Oscar|Papa|Quebec|Romeo|Sierra Tango|Whiskey|Physiologist|Radiographer|radiographer|RN Scrub/); if (m) mleak.push(`${n.split('/').pop()}:${m[0]}`);
       if (/00_Agenda/.test(n) && /slides\/_rels/.test(f)) links += (x.match(/Target="0[1-4]_[^"]+" TargetMode="External"/g) || []).length;
       const k = f.match(/^ppt\/slides\/slide(\d+)\.xml$/); if (k) sl[+k[1]] = (x.match(/<a:t>[^<]*/g) || []).map(y => y.slice(5)).join(' | '); }
     mslides[n.split('/').pop().slice(0, 2)] = sl; }
-  ok(!mleak.length, 'Meeting: no patient name, hospital number, date of birth or operator name in any deck', mleak.slice(0, 4).join(', '));
+  ok(!mleak.length, 'Meeting: no patient name, hospital number, date of birth, operator or other staff name (roster lines, "discussed with Dr …", "(radiographer)") in any deck', mleak.slice(0, 4).join(', '));
   ok(links === 4, 'Meeting: the agenda links to each case deck (relative links: keep the folder together)', `links: ${links}`);
   const c2 = (mslides['02'] || []).filter(Boolean), has = (re, ph) => c2.some(v => re.test(v) && (!ph || v.includes(`| ${ph} |`)));
   const ttl = c2.map(v => v.split(' | ')[2]), hi = c2.findIndex(v => v.includes('| Diagnosis')), hs = c2[hi] || '', hasT = (re, tre) => c2.some(v => re.test(v) && tre.test(v.split(' | ')[2] || '')), runs = c2.filter(v => /\| (BASELINE|WIRING|LESION PREP|STENTING|IVUS|FINAL) \|/.test(v));
-  ok(hi === 0 && ['Accession ACC1002', 'Diagnosis', 'NSTEMI', 'Presentation', '66-year-old male', 'Previous PCI to the RCA in 2021', 'Risk factors', 'Type 2 diabetes', 'ECG', 'Sinus rhythm', 'Echo', 'LVEF 50%', 'Troponin', '1450', 'Bloods', 'Hb 132'].every(w => hs.includes(w)) && !/NKDA|CIN risk|Contrast reaction|radial|Supervisor|Attending|Allerg/.test(hs),
+  ok(hi === 0 && ['Accession ACC1002', 'Diagnosis', 'NSTEMI', 'History', '66-year-old male', 'Previous PCI to the RCA in 2021', 'Risk factors', 'Type 2 diabetes', 'ECG', 'Sinus rhythm', 'Echo', 'LVEF 50%', 'Troponin', '1450', 'Bloods', 'Hb 132'].every(w => hs.includes(w)) && !/NKDA|CIN risk|Contrast reaction|radial|Supervisor|Attending|Allerg/.test(hs),
     'Meeting: first slide = the presentation: diagnosis, admission, risk factors, ECG, echo, troponin, bloods (checklist fields left out)', hs.split(' | ').slice(4).join(' | ').slice(0, 300));
   ok(!runs.some(v => /66-year-old|troponin|LVEF|NKDA|radial|DAPT/.test(v)) && hasT(/[Ss]evere calcified stenosis/, /^Diagnostic angiogram$/) && hasT(/Sion/, /LAD · .*[Ww]iring/) && hasT(/Shockwave/, /LAD · .*(?:lesion prep|Lesion preparation)/) && hasT(/Xience/, /LAD · .*(?:[Ss]tent)/),
     'Meeting: diagnostic findings on the diagnostic angiogram; each step on its run, titled vessel · step (wiring, lesion preparation, stent); history and plan kept off the runs', ttl.slice(1, -2).join(' / '));
-  ok(ttl.at(-2) === 'Before and after' && ttl.at(-1) === 'Outcome and plan' && /Continue DAPT for 12 months/.test(c2.at(-1)) && /Staged PCI/.test(c2.at(-1)),
-    'Meeting: deck order = presentation, angiogram, procedure, IVUS, final, before/after, then outcome and plan', ttl.join(' / '));
+  ok(ttl.at(-2) === 'Before and after' && ttl.at(-1) === 'Summary and plan' && ['Summary', 'Successful PCI to the proximal LAD', 'Procedure', 'LAD: Xience 3.0 x 28 mm', 'Result', 'TIMI 3', 'Complications', 'None reported', 'Plan', 'Continue DAPT for 12 months', 'Staged PCI'].every(w => c2.at(-1).includes(w)),
+    'Meeting: deck order = presentation, angiogram, procedure, IVUS, final, before/after, then summary and plan (summary, procedure, result, complications, plan)', ttl.join(' / ') + ' · ' + c2.at(-1).split(' | ').slice(4).join(' ').slice(0, 260));
   const h1 = ((mslides['01'] || []).filter(Boolean).find(v => v.includes('| Diagnosis')) || '');
   ok(/The patient is a 66-year-old male/.test(h1) && !/Alphatest|ALPHATEST/i.test(h1), 'Meeting: a history sentence that names the patient is kept, with the name taken out', (h1.match(/The patient[^|]{0,80}/) || [''])[0]);
   await mp.click('#m-build'); await mp.waitForFunction(() => /already there/.test(document.querySelector('#m-status').textContent), null, {timeout: 300000});

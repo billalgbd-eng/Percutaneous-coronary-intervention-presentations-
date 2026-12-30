@@ -997,11 +997,12 @@ function parseReport(text) {     // lines → sentences, with the section headin
     const heading = line.length < 70 && !/[.;]$/.test(line) && (/:$/.test(line) || (/^[A-Z][A-Z\s&/]+$/.test(line) && /[A-Z]{5,}/.test(line)) || (/\b(findings|procedure|conclusions?|recommendations?|summary|indications?|history|impression|plan|medications?|complications?|bloods?|labs|investigations|ecg|echo\w*|allerg\w*|background|presentation|risk factors)\b/i.test(line) && line.split(' ').length <= 6));
     if (heading || (line.length < 80 && !/[.;]$/.test(line) && line.split(' ').length <= 9 && JUNKHEAD.test(line) && !/:\s*\S/.test(line))) { head = headPhase(line); skip = SKIPHEAD.test(line) || JUNKHEAD.test(line) || NOTRUN.test(line) && !/history|procedure/i.test(line); continue; }
     const inl = line.match(/^([A-Za-z][A-Za-z /&]{2,30}):\s*(.+)$/);     // "Conclusion: …", "Indication: …" on one line
-    if (inl && (SKIPHEAD.test(inl[1]) || NOTRUN.test(inl[1]) || JUNKHEAD.test(inl[1]) || ['hist', 'pmh', 'labs', 'ecg', 'echo', 'conc', 'out'].includes(secOf(inl[1])))) { skipped.push(...splitSentences(inl[2]).map(t => ({text: t, head: null}))); continue; }
+    if (inl && (SKIPHEAD.test(inl[1]) || NOTRUN.test(inl[1]) || JUNKHEAD.test(inl[1]) || ['hist', 'pmh', 'labs', 'ecg', 'echo', 'conc', 'plan', 'out'].includes(secOf(inl[1])))) { skipped.push(...splitSentences(inl[2]).map(t => ({text: t, head: null}))); continue; }
     if (inl && /^(?:(?:angiographic |diagnostic |coronary )?findings?|coronary anatomy|procedure(?: details| notes)?|intervention|technique|pci|baseline)$/i.test(inl[1].trim())) { skip = false; head = headPhase(inl[1]); }     // "Findings: …" after the history block starts a new section
     let forced = head; const m = line.match(/^(baseline|diagnostic|wiring|crossing|lesion prep(?:aration)?|vessel prep(?:aration)?|stenting|stent|ivus|oct|imaging|final|result)\s*[:\-–]\s*(.+)$/i);
     if (m) { forced = Object.keys(PHASEWORD).find(k => PHASEWORD[k].test(m[1])) || head; line = m[2]; }
-    for (const whole of splitSentences(line)) {
+    if (roster(line)) continue;
+    for (const whole of splitSentences(line)) { if (roster(whole)) continue;
       const parts = skip && !m ? [whole] : clauses(whole), grp = parts.length > 1 ? ++grpSeq : null;
       for (const s of parts) (skip && !m ? skipped : items).push({text: s, head: forced, grp}); }
   }
@@ -1231,6 +1232,11 @@ function autoPick(cap = 12) {
 const unstaff = t => String(t || '').replace(/\s*\(\s*\[[^\]]*\]\s*\)|\s*\[[^\]]*\]/g, '')
   .replace(/\s*(?:\b(?:by|with)\s+)?\(?\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor|Sister|Nurse)\.? [A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)?\)?/g, '')
   .replace(/\(\s*\)/g, '').replace(/\s+([,.;:)])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+const ROLE = /\b(?:radiographers?|nurses?|RN|scrub(?:bed)?|circulat(?:or|ors|ing)|CVTs?|(?:cardiac )?physiologists?|technicians?|technologists?|anaesthet\w*|anesthet\w*|registrars?|fellows?|consultants?|operators?|(?:interventional )?cardiologists?|visiting doctor|attending|staff|personnel|assistants?|team members?|surgeons?)\b/i;
+const CLIN = /\b(?:stent\w*|balloon\w*|wire\w*|arter\w*|lesion\w*|stenos\w*|occlu\w*|pci|cabg|angio\w*|ivus|oct|mm|mg|mmol|ecg|echo\w*|ef|lvef|troponin|pressure|flow|timi|diabet\w*|hypertens\w*|pain|admitted|referred|n?stemi|angina|infarct\w*|discharge\w*|dapt|aspirin|clopidogrel|ticagrelor|prasugrel|statin|ccu|ward|follow\w*|review\w*|clinic|bleed\w*|haemat\w*|hemat\w*|groin|femoral|radial|sheath|guide|ha?emostasis|surgical risk|vascular surgery)\b/i;
+const MEDWORD = /(?:itis|osis|pathy|aemia|emia|oma|ectomy|plasty|disease|failure|syndrome|diabetes|hypertension|infarct|angina|ulcers?|neuropathy|fibrillation|insufficiency|smoker|history|findings|procedure|conclusions?|recommendations?|summary|plan|bloods|investigations|medications?|allerg\w*)\b/i;
+// a staff roster line or sentence ("Kilo Lima  RN Scrub", "Oscar Papa", "Victor Whiskey (radiographer) assisted"): never on a slide
+const roster = l => { const t = String(l).trim(); return (ROLE.test(t) && !CLIN.test(t) && t.length < 160) || (/^(?:(?:Dr|Mr|Mrs|Ms|Miss|Prof|Sister)\.?\s+)?[A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){1,3}\.?$/.test(t) && !MEDWORD.test(t)); };
 const STAFF = /\b(?:radiographers?|scrub|circulat\w*|nurses?|RN|CVTs?|physiologists?|technicians?|anaesthet\w*|anesthet\w*|registrars?|fellows?|consultants?|operators?|attending|staff)\b/i;
 const VTOK = [[/\b(?:left main(?: stem)?|LMS|LMCA|LM)\b/i, 'LMS'], [/\b(?:first obtuse marginal(?: branch)?|OM ?1)\b/i, 'OM1'], [/\b(?:second obtuse marginal(?: branch)?|OM ?2)\b/i, 'OM2'],
   [/\b(?:obtuse marginal(?: branch)?|OM)\b/, 'OM'], [/\b(?:first diagonal(?: branch)?|D1)\b/i, 'D1'], [/\b(?:second diagonal(?: branch)?|D2)\b/i, 'D2'], [/\bdiagonal\b/i, 'Diagonal'],
@@ -2040,8 +2046,8 @@ async function build() {
       const sl = base(s.deck_title, `Case ${MEET.n} of ${MEET.total}`), id = MEET.ident;
       sl.addText(id ? [id.name, id.pid && `Hospital no. ${id.pid}`, MEET.acc && `Accession ${MEET.acc}`].filter(Boolean).join('   ·   ') : `Accession ${MEET.acc || 'none'}`, {x: M, y: 1.0, w: SW - 2 * M, h: .45, fontSize: 18, bold: !!id, color: '3A8DDE'});
       const dot = a => a.map(x => x.replace(/[.\s]+$/, '') + '.').join(' ');
-      const rows = [['Diagnosis', P.diagnosis], ['Presentation', dot(P.presentation)], ['Risk factors', P.risk.join('; ')], ['ECG', dot(P.ecg)], ['Echo', dot(P.echo)],
-        ['Troponin', P.troponin.join('; ')], ['Bloods', P.bloods]];
+      const rows = [['Diagnosis', P.diagnosis], ['History', dot(P.presentation)], ['Risk factors', P.risk.join('; ')], ['Troponin', P.troponin.join('; ')], ['Bloods', P.bloods],
+        ['ECG', dot(P.ecg)], ['Echo', dot(P.echo)]];
       const len = rows.reduce((a, [, t]) => a + (t || '').length + 70, 0), fs = len < 800 ? 22 : len < 1100 ? 20 : len < 1400 ? 18 : len < 1800 ? 16 : len < 2300 ? 14 : 12;
       sl.addText(rows.flatMap(([l, t]) => [{text: l + '   ', options: {bold: true, color: RED, fontSize: fs}}, t && t.trim() ? {text: t, options: {color: FG, fontSize: fs, breakLine: true, paraSpaceAfter: 12}} : {text: 'not in the report', options: {color: MUTE, italic: true, fontSize: fs, breakLine: true, paraSpaceAfter: 12}}]),
         {x: M + .1, y: 1.55, w: SW - 2 * M - .2, h: SH - 2.2, valign: 'top'});
@@ -2083,7 +2089,18 @@ async function build() {
         durs[n] = Math.max(1, Math.round(Math.max(enc[b4.id].secs, enc[af.id].secs) * 1000)); }
       if (siteSteps.length) { const sl = base(siteSteps.some(st => /haemat|hemat|bleed|leak|pseudo|loop/i.test(st.text)) ? 'Access-site complication' : 'Access site', 'Complication');
         bullets(sl, siteSteps.map(st => st.b).slice(0, 8), M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, 20); sl.addNotes(siteSteps.map(st => st.text).join(' ')); }
-      if (MEET.conclusion.length) bullets(base('Outcome and plan', 'Plan'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, (n => n < 600 ? 22 : n < 900 ? 18 : n < 1200 ? 15 : 13)(MEET.conclusion.join(' ').length + 60 * MEET.conclusion.length));
+      const S = MEET.summary, st = procSteps(parseReport(kase.report).items), vs = [...new Set(st.filter(x => x.kind === 'stent').map(x => x.v))];
+      const lastStent = v => st.filter(x => x.kind === 'stent' && x.v === v).at(-1).b.replace(/^Stent:\s*/i, '');
+      const proc = vs.map(v => (v ? v + ': ' : '') + lastStent(v)).join('; ') || st.filter(x => ['prep', 'post'].includes(x.kind)).map(x => (x.v ? x.v + ': ' : '') + x.b).slice(0, 3).join('; ');
+      const result = st.filter(x => x.kind === 'final').map(x => x.b.replace(/[.\s]+$/, '')).join('; ');
+      const comps = [...st.filter(x => x.kind === 'comp').slice(0, 2).map(x => (x.v ? x.v + ': ' : '') + x.b), ...S.comp].filter((x, i, a) => x && a.indexOf(x) === i);
+      if (S.conc.length || S.plan.length || proc) { const sl = base('Summary and plan', 'Plan');
+        const rows = [['Summary', S.conc.slice(0, 2).map(x => x.replace(/[.\s]+$/, '') + '.').join(' ')], ['Procedure', proc], ['Result', result], ['Complications', comps.join('; ') || 'None reported'],
+          ['Plan', S.plan.map(x => x.replace(/[.\s]+$/, '')).join('; ')]].filter(([, t]) => t);
+        const len = rows.reduce((a, [, t]) => a + t.length + 70, 0), fs = len < 700 ? 22 : len < 1000 ? 20 : len < 1300 ? 18 : len < 1700 ? 16 : len < 2200 ? 14 : 12;
+        sl.addText(rows.flatMap(([l, t]) => [{text: l + '   ', options: {bold: true, color: RED, fontSize: fs}}, {text: t, options: {color: FG, fontSize: fs, breakLine: true, paraSpaceAfter: 12}}]), {x: M + .1, y: 1.3, w: SW - 2 * M - .2, h: SH - 1.9, valign: 'top'});
+        sl.addNotes(MEET.conclusion.join(' ')); }
+      else if (MEET.conclusion.length) bullets(base('Outcome and plan', 'Plan'), MEET.conclusion, M + .2, 1.4, SW - 2 * M - .4, SH - 2.2, (n => n < 600 ? 22 : n < 900 ? 18 : n < 1200 ? 15 : 13)(MEET.conclusion.join(' ').length + 60 * MEET.conclusion.length));
     }
     if (s.points.length) { const sl = base('Learning points', 'Take-home'), runs = [];
       s.points.forEach((p, k) => { runs.push({text: `${k + 1}.  ${p.point}`, options: {bold: true, fontSize: 21, color: FG, breakLine: true, paraSpaceBefore: 8}}); if (p.explanation) runs.push({text: p.explanation, options: {fontSize: 15, color: MUTE, indentLevel: 1, breakLine: true}}); });
@@ -2352,14 +2369,14 @@ const SEC = [['pmh', /past (?:medical |cardiac )?history|\bpmh\b|co-?morbidit|ri
   ['labs', /bloods?|\blabs?\b|laborator|investigations|biochem|haematology|renal function|\begfr\b|creatinine|haemoglobin|\bhb\b|troponin|lipids|hba1c/i],
   ['ecg', /\becg\b|\bekg\b|electrocardiogra|rhythm strip/i], ['echo', /\becho|\btte\b|\btoe\b|\btee\b|lv function|lvef|ejection fraction|cardiac mri|ct coronary|ctca|myoview|stress test|perfusion/i],
   ['find', /findings|diagnostic|baseline|angiogra|coronary anatomy|coronaries|dominance/i], ['proc', /procedure|intervention|\bpci\b|technique/i],
-  ['out', /outcome|result|complication/i], ['conc', /conclusion|summary|impression|recommendation|plan|follow[- ]?up|management|discharge/i]];
+  ['out', /outcome|result|complication/i], ['plan', /recommendation|\bplan\b|follow[- ]?up|management|discharge/i], ['conc', /conclusion|summary|impression/i]];
 const secOf = label => { const l = String(label).trim(), k = (SEC.find(([, re]) => re.test(l)) || ['junk'])[0];
-  return (JUNKHEAD.test(l) && !['pmh', 'hist', 'conc', 'out'].includes(k)) || (NOTRUN.test(l) && !['pmh', 'hist'].includes(k)) ? 'junk' : k; };
+  return (JUNKHEAD.test(l) && !['pmh', 'hist', 'conc', 'plan', 'out'].includes(k)) || (NOTRUN.test(l) && !['pmh', 'hist'].includes(k)) ? 'junk' : k; };
 const NOTRUN = /allerg|\bcin\b|contrast (?:reaction|allergy|nephropathy)|access|attending|consent|sedation|medications?|anticoag|premedication|weight|height|\bbmi\b|frailty|fasting/i;   // checklist fields: never on a slide
 const noDates = t => t.replace(/\b(?:on |dated? )?\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{1,2}(?:st|nd|rd|th)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4}\b/gi, '').replace(/\s{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').trim();
 function reportFacts(text) {      // the report's own words for the history and plan slides, without identifier lines or checklist fields
   const sec = {}; let head = null, age = null, sex = null;
-  const add = (k, t) => (sec[k] = sec[k] || []).push(...splitSentences(noDates(t)).filter(x => /[A-Za-z]{4,}/.test(x) && !idRisk(x) && !METALINE.test(x)));
+  const add = (k, t) => { if (roster(t)) return; (sec[k] = sec[k] || []).push(...splitSentences(noDates(unstaff(t))).filter(x => /[A-Za-z]{4,}/.test(x) && !idRisk(x) && !METALINE.test(x) && !roster(x))); };
   const raw = String(text).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   for (const line of raw) { const ag = line.match(/^age\b[^:#\n]{0,10}[:#]\s*(\d{1,3})\b/i), sx = line.match(/^(?:sex|gender)\b[^:#\n]{0,10}[:#]\s*(m|f|male|female|man|woman)\b/i);
     if (ag && +ag[1] < 90) age = +ag[1]; if (sx) sex = /^(m|male|man)$/i.test(sx[1]) ? 'male' : 'female'; }
@@ -2412,8 +2429,9 @@ function reportFacts(text) {      // the report's own words for the history and 
   const pres = {diagnosis, presentation: cut(presTxt, 700), risk: risk.filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i), ecg, echo, troponin: tropM.map(x => x.trim()), bloods};
   const history = [...cut(hist, 900), ...(pmh.length ? [`Background: ${pmh.join('; ')}.`.slice(0, 300)] : []), ...line('Bloods', 'labs'), ...line('ECG', 'ecg'), ...line('Echo', 'echo')];
   const comp = get('out').filter(x => !/^(?:none|nil|no complications?)\b\.?/i.test(x)).slice(0, 2).map(x => /complicat/i.test(x) ? x : `Complication: ${x}`);
-  const plan = cut([...get('conc'), ...comp].map(unstaff).filter(x => x && !(STAFF.test(x) && x.split(/\s+/).length < 8)).filter((x, i, a) => a.indexOf(x) === i), 1100).slice(0, 12);
-  return {history, critical, diag, pres, historyNotes: [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' '), presentation: hist.slice(0, 2).join(' ').slice(0, 300),
+  const plan = cut([...get('conc'), ...get('plan'), ...comp].map(unstaff).filter(x => x && !(STAFF.test(x) && x.split(/\s+/).length < 8)).filter((x, i, a) => a.indexOf(x) === i), 1100).slice(0, 12);
+  const summary = {conc: get('conc').map(x => brief(x)), plan: get('plan').map(x => brief(x)).filter(x => !/^(?:none|nil)$/i.test(x)), comp: get('out').filter(x => !/^(?:none|nil|no complications?)\b\.?/i.test(x)).map(x => brief(x).replace(/^(?:procedural )?complications?:?\s*/i, ''))};
+  return {history, critical, diag, pres, summary, historyNotes: [...hist, ...get('pmh'), ...get('labs'), ...get('ecg'), ...get('echo')].join(' '), presentation: hist.slice(0, 2).join(' ').slice(0, 300),
     anatomy: get('find').slice(0, 2).join(' ').slice(0, 220), strategy: get('proc').slice(0, 1).join(' '), outcome: get('out').slice(0, 1).join(' '), conclusion: plan};
 }
 function stepsWanted(text) {      // how many procedure steps the report describes → how many working-view runs to show
@@ -2429,7 +2447,7 @@ async function loadCase(i, n, total) {   // reset, read one study with its repor
   kase = Object.fromEntries(FIELDS.map(k => [k, ''])); Object.assign(kase, {title: t.title, subtitle: t.subtitle, report: text, date: s.when != null ? new Date(s.when).toISOString().slice(0, 10) : '',
     presentation: f.presentation, anatomy: f.anatomy, strategy: f.strategy, outcome: f.outcome});
   FIELDS.forEach(k => $('#f-' + k).value = kase[k] || ''); syncReport();
-  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, history: f.critical.length >= 2 ? f.critical : f.history, pres: f.pres, ident: identOf(s), historyNotes: f.historyNotes, midWant: stepsWanted(text)};
+  MEET = {n, total, acc: s.acc, footer: `Clinical meeting · Accession ${s.acc || 'none'} · not for diagnosis · do not share`, fname: caseName(i, s, t.title), conclusion: f.conclusion, summary: f.summary, history: f.critical.length >= 2 ? f.critical : f.history, pres: f.pres, ident: identOf(s), historyNotes: f.historyNotes, midWant: stepsWanted(text)};
   await addFiles(s.files); caseId = c.logId || (c.logId = caseId);
   moved = false; match(); snapProposal();
   if (c.picks) clips.forEach(x => { const p = c.picks[x.fkey]; if (p) Object.assign(x, p); else if (x.src === 'dicom') x.skip = true; });
