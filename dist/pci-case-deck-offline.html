@@ -5074,27 +5074,32 @@ async function encode(c, onp) {
   const lead = await darkLead(c, fps), gain = await rampGains(c, fps, lead), n = c.n - lead;
   const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d'), cv2 = new OffscreenCanvas(W, H), g2 = cv2.getContext('2d'), dt = 1e6 / fps;
   const draw = async i => { paint(g, await frameOf(c, i), W, H); if (!gain[i]) return cv; g2.filter = `brightness(${gain[i].toFixed(3)})`; g2.drawImage(cv, 0, 0); g2.filter = 'none'; return cv2; };
-  let last = null;
-  for (const [ci, cfg] of cands.entries()) {
-    const warm = Math.min(n, fps * 4), keys = [], muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory', firstTimestampBehavior: 'offset'});
-    let fail = null, seen = 0, cfgMeta = null;     // warm-up: the run goes through the encoder once (up to 4 s) and is thrown away, so the kept copy starts at full quality
+  let last = null; const tries = [...cands.map(c => [c, true, 0]), [cands[0], false, 0]];      // last resort: no warm-up, so the first frame is the key frame by definition
+  for (let ci = 0; ci < tries.length; ci++) { const [cfg, warmUp, early] = tries[ci];
+    const warm = warmUp ? Math.min(n, fps * 4) : 0, warmTs = Math.round(warm * dt), keys = [], muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory', firstTimestampBehavior: 'offset'});
+    let fail = null, kept = 0, firstTs = null, cfgMeta = null;     // warm-up: the run goes through the encoder once (up to 4 s) and is thrown away, so the kept copy starts at full quality
+    // The kept copy must open on a key frame: Windows encoders may make the requested key frame late, and a file that starts on a
+    // frame referring to discarded ones plays as dark purple blocks in PowerPoint until the next key frame (every loop).
     const enc = new VideoEncoder({output: (ch, meta) => { if (meta && meta.decoderConfig) cfgMeta = meta;
-        if (seen++ < warm) return; if (ch.type === 'key') keys.push(ch.byteLength); muxer.addVideoChunk(ch, meta && meta.decoderConfig ? meta : cfgMeta); cfgMeta = null; }, error: e => { fail = e; }});
+        if (firstTs == null) { if (ch.timestamp < warmTs - 1 || ch.type !== 'key') return; firstTs = ch.timestamp; }
+        kept++; if (ch.type === 'key') keys.push(ch.byteLength); muxer.addVideoChunk(ch, meta && meta.decoderConfig ? meta : cfgMeta); cfgMeta = null; }, error: e => { fail = e; }});
     try { enc.configure(cfg); } catch (e) { last = e; continue; }
     const q = cfg.bitrateMode === 'quantizer' ? {avc: {quantizer: 18}} : {};
     for (let j = 0; j < warm + n; j++) {
       if (fail) break;
       const real = j >= warm, k = j - warm, i = lead + (real ? k : j);
       const fr = new VideoFrame(await draw(i), {timestamp: Math.round(j * dt), duration: Math.round(dt)});
-      enc.encode(fr, {keyFrame: j === 0 || (real && k % fps === 0), ...q}); fr.close();       // a key frame every second
+      enc.encode(fr, {keyFrame: j === 0 || (real && k % fps === 0 && !(early && k === 0)) || (early > 0 && j === warm - early), ...q}); fr.close();       // a key frame every second (asked early for an encoder that makes it late)
       while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
       if (real && k % 5 === 0) onp(k / n);
     }
     try { await enc.flush(); enc.close(); } catch (e) { fail = fail || e; }
     if (fail) { last = fail; continue; }
+    if (firstTs == null || firstTs > warmTs + dt / 2 || kept < n) { last = new Error('late key frame');      // would lose frames: ask that much earlier, else the next encoder
+      const lag = firstTs == null ? 0 : Math.round((firstTs - warmTs) / dt); if (warmUp && !early && lag > 0 && lag < fps && warm > lag) tries.splice(ci + 1, 0, [cfg, true, lag]); continue; }
     const later = keys.slice(1).sort((a, b) => a - b), med = later[Math.floor(later.length / 2)];
-    if (later.length && keys[0] < med * .7 && ci < cands.length - 1) { last = new Error('soft start'); continue; }   // the first second came out poorer than the rest: try the next encoder
-    muxer.finalize(); encInfo = `${cfg.hardwareAcceleration === 'prefer-software' ? 'software' : 'browser default'} encoder, ${cfg.bitrateMode === 'quantizer' ? 'constant quality' : cfg.bitrateMode + ' bit rate'}`;
+    if (later.length && keys[0] < med * .7 && ci < tries.length - 1) { last = new Error('soft start'); continue; }   // the first second came out poorer than the rest: try the next encoder
+    muxer.finalize(); encInfo = `${cfg.hardwareAcceleration === 'prefer-software' ? 'software' : 'browser default'} encoder, ${cfg.bitrateMode === 'quantizer' ? 'constant quality' : cfg.bitrateMode + ' bit rate'}${warmUp ? '' : ', no warm-up'}${ci ? `, attempt ${ci + 1}` : ''}`;
     return {bytes: new Uint8Array(muxer.target.buffer), W, H, secs: n / fps, lead, keys};
   }
   throw last || new Error('video encoding failed');
@@ -5739,7 +5744,7 @@ $('#m-profile').onclick = async () => {    // run timings and views only: no ima
   saveDir = MT.dir; try { await saveFile(`run-profiles-${$('#m-date').value || today()}.json`, data, 'application/json'); mSay('Run profiles saved. Open the file to check it before you share it.'); } finally { saveDir = null; } };
 if (PRIVATE) { $('#meetingtab').hidden = false; $('#m-me').value = store.get('me') || ''; $('#m-date').value = today(); $('#m-autobuild').checked = !!store.get('mauto'); $('#m-ident').checked = !!store.get('ident'); $('#m-ident').onchange = e => { store.set('ident', e.target.checked); MT.cases.forEach(c => { if (c.status) { c.stale = true; c.status = 'identifiers changed: will rebuild'; } }); renderMeet(); };
   idbGet('mroot').then(h => { if (h && h.kind === 'directory') { mRoot = h; showMRoot(); } }); }
-if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, allClips: () => clips, darkLead, rampGains, lumOf, procSteps, brief, terse, runTitle, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
+if (location.hash === '#selftest') Object.assign(window.__pciTest || (window.__pciTest = {}), {quickFiles, newestStudy, setRoot: h => { qRoot = h; showRoot(); }, meetStudies, meetReports, meetBuild, MT, pathDate, newestWeek, weekLists, isMine, idRisk, visionOf, visPhase, allClips: () => clips, encode, darkLead, rampGains, lumOf, procSteps, brief, terse, runTitle, fitSoftmax, predSoftmax, evalLearner, clipVis: () => clips.map(c => [c.phase, c.vis, !c.skip, c.mtime]), reportText, parseReport, reportFacts, stepsWanted, setMRoot: h => { mRoot = h; showMRoot(); }});   // automated tests only
 if (PRIVATE) { $('#quick').hidden = false; idbGet('qroot').then(h => { if (h && h.kind === 'directory') { qRoot = h; showRoot(); } }); }
 
 kase = store.get('case') || (PRIVATE ? Object.fromEntries(FIELDS.map(k => [k, k === 'date' ? today() : ''])) : {...SAMPLE});

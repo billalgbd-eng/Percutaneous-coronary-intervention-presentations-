@@ -267,6 +267,18 @@ fs.writeFileSync(path.join(CASE, 'Thumbs.db'), 'x');
   const fl = mt.find(([n]) => /09:12/.test(n));
   const vis = await mp.evaluate(() => window.__pciTest.clipVis().filter(([, v]) => v));
   ok(vis.length >= 9 && vis.every(([, v]) => v.length === 12 && v.every(Number.isFinite)), 'Vision stage 1: twelve picture measurements for every angiogram run (IVUS, stills and screen captures left out)', `${vis.length} runs measured`);
+  const ks = await mp.evaluate(async () => {      // a Windows-like encoder that makes requested key frames 2 frames late, or ignores requests
+    const T = window.__pciTest, c = T.allClips().filter(x => x.kind === 'video' && !x.isIvus).sort((a, b) => b.n - a.n)[0], Real = VideoEncoder, out = [];
+    const firstKey = u => { for (let i = 0; i + 8 < u.length; i++) if (u[i + 4] === 0x73 && u[i + 5] === 0x74 && u[i + 6] === 0x73 && u[i + 7] === 0x73) { const v = new DataView(u.buffer, u.byteOffset + i);
+      return v.getUint32(12) ? v.getUint32(16) : 0; } return 1; };      // stss: the first sync sample (no box = every frame a key frame)
+    for (const mode of ['lag', 'ignore']) {
+      window.VideoEncoder = class extends Real { constructor(i) { super(i); this.j = 0; this.due = new Set(); }
+        encode(f, o = {}) { const j = this.j++; if (o.keyFrame && j > 0 && mode === 'lag') this.due.add(j + 2); return super.encode(f, {...o, keyFrame: j === 0 || this.due.has(j)}); } };
+      window.VideoEncoder.isConfigSupported = Real.isConfigSupported.bind(Real);
+      try { const v = await T.encode(c, () => {}); out.push(`${mode}: first sync sample ${firstKey(v.bytes)}, ${Math.round(v.secs * c.fps)} of ${c.n - v.lead} frames, first key ${v.keys[0]} B vs next ${v.keys[1] || '-'} B`); }
+      finally { window.VideoEncoder = Real; } }
+    return out; });
+  ok(ks.length === 2 && ks.every(x => /first sync sample 1,/.test(x) && /(\d+) of \1 frames/.test(x)), 'Cines: every video opens on a key frame with no frame lost, even with an encoder that makes key frames late or ignores requests (the dark purple blocks at each loop)', ks.join(' · '));
   ok(mt.length === 12 && !mt[0][1] && fl && !fl[1] && mt.filter(([, v]) => v).length >= 8, 'Meeting: Pick runs opens your case with pre, each procedure step, IVUS and post picked (test shot and fluoro store left out)', mt.map(([n, v]) => n + (v ? '*' : '')).join(' | '));
   await (await mp.$$('#pickgrid .tile'))[0].click(); await mp.click('#m-backbtn');
   const ag = (await mp.textContent('#m-status')).match(/agreed with you on (\d+) of (\d+) runs/);
